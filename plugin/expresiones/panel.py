@@ -97,13 +97,15 @@ class Trabajo(QThread):
     fallo = pyqtSignal(str, str)          # tipo (server, node, error), detalle
     aviso = pyqtSignal(str)               # texto de estado (p. ej. «retocando…»)
 
-    def __init__(self, base, margen, tareas, retoque=None, cara_base=None, contexto=None):
+    def __init__(self, base, margen, tareas, retoque=None, cara_base=None, contexto=None, alrededor=None):
         super().__init__()
         self.contexto = contexto   # «Aplicar base»: (lienzo alrededor del recorte, x, y del recorte en él, forma)
         self.tareas, self.retoque, self.alto = tareas, retoque, False
         self.base, self.margen = base, margen
         self.cara_base = cara_base   # «Aplicar base»: la cara base que sustituye a la del recorte
-        self.png = png_de(sobre_blanco(base, margen))
+        # Con margen alrededor para que al girar la cabeza no se corte; el margen es lo que hay en el lienzo
+        # alrededor del recorte (si se puede leer), no blanco, para que al girar no entren bordes blancos.
+        self.png = png_de(alrededor if alrededor is not None else sobre_blanco(base, margen))
 
     def run(self):
         comfy = nucleo.Comfy()
@@ -1233,7 +1235,10 @@ class PanelExpresiones(DockWidget):
                                                 ["%s hair" % color])   # que el color no se pase al pelo
         lleno = getattr(self, "origen_lleno", None)
         plano = lleno[1] if lleno is not None and lleno[0] is fuente else sobre_blanco(fuente, 0)
-        self.trabajo = Trabajo(plano, margen, tareas, retoque, cara_base, contexto)
+        alrededor = None
+        if lleno is not None and lleno[0] is fuente:
+            alrededor = self._lienzo_alrededor(plano, margen)
+        self.trabajo = Trabajo(plano, margen, tareas, retoque, cara_base, contexto, alrededor)
         self.trabajo.aviso.connect(lambda texto: self._avisar(texto, temporal=False))
         self.trabajo.imagen.connect(self._imagen)
         self.trabajo.progreso.connect(self._progreso)
@@ -1346,6 +1351,28 @@ class PanelExpresiones(DockWidget):
                         self.datos_base = datos
                         guardar_ajuste("semilla_ia", datos["semilla"])
                     self._base_lista(elegida)
+
+    def _lienzo_alrededor(self, plano, m):
+        """El recorte con un margen «m» del lienzo de alrededor (blanco solo fuera del documento)."""
+        doc = self._documento_destino()
+        if doc is None or doc != self.origen_doc:
+            return None
+        x, y = self.origen_pos
+        w, h = plano.width(), plano.height()
+        x0, y0 = max(0, x - m), max(0, y - m)
+        x1, y1 = min(doc.width(), x + w + m), min(doc.height(), y + h + m)
+        if x1 <= x0 or y1 <= y0:
+            return None
+        zona = doc.projection(x0, y0, x1 - x0, y1 - y0)
+        if zona is None or zona.isNull():
+            return None
+        res = QImage(w + 2 * m, h + 2 * m, QImage.Format_RGB32)
+        res.fill(Qt.white)
+        p = QPainter(res)
+        p.drawImage(x0 - (x - m), y0 - (y - m), zona.convertToFormat(QImage.Format_RGB32))
+        p.drawImage(m, m, plano)   # el recorte tal como se tomó
+        p.end()
+        return res
 
     def _recalcular(self):
         """Vuelve a generar las variantes con lo mismo de antes (otra semilla)."""
