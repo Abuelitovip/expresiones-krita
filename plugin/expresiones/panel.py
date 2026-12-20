@@ -828,15 +828,44 @@ class PanelExpresiones(DockWidget):
             return
         self._rellenar_expresiones()
 
+    def base_del_personaje(self):
+        """La cara base más reciente del personaje elegido (QImage), o None si aún no tiene."""
+        nombre = self.nombre_personaje().lower()
+        if not nombre:
+            return None
+        for n, ruta in bases_guardadas(self.destino()):
+            if n.lower() == nombre:
+                img = QImage(ruta)
+                if not img.isNull():
+                    return img.convertToFormat(QImage.Format_RGB32)
+        return None
+
     def miniaturas_que_faltan(self):
-        """Las expresiones sin captura se generan solas (sin IA, en segundo plano) con la cara tomada."""
-        if self.origen is None or self.trabajo is not None:
+        """Las expresiones sin captura se generan solas (sin IA, en segundo plano) con la base del personaje
+        elegido, para que cada personaje vea sus expresiones en su cara; si aún no tiene base, con la cara tomada."""
+        if self.trabajo is not None:
+            return
+        # Primero, las que ya están en la galería: «Generar todos los gestos» guarda cada expresión del
+        # personaje en «<destino>/<Nombre>/emociones/<expresión>.png»; la miniatura es esa imagen en pequeño.
+        carpeta = self.carpeta_personaje(self.destino()) if self.nombre_personaje() else ""
+        hechas = False
+        for nom in expresiones_guardadas():
+            ya = os.path.join(carpeta, "emociones", nom + ".png") if carpeta else ""
+            if ya and not os.path.exists(ruta_miniatura(nom)) and os.path.isfile(ya):
+                img = QImage(ya)
+                if not img.isNull():
+                    guardar_miniatura(nom, img)
+                    hechas = True
+        if hechas:
+            self._rellenar_expresiones()
+        fuente = self.base_del_personaje() or self.origen
+        if fuente is None:
             return
         encuadre = {k: self.valores[k] for k in nucleo.AJUSTES}
         tareas = [("emociones", nom, dict(nucleo.valores(v), **encuadre))
                   for nom, v in expresiones_guardadas().items() if not os.path.exists(ruta_miniatura(nom))]
         if tareas:
-            self._lanzar("miniaturas", tareas)
+            self._lanzar("miniaturas", tareas, fuente=fuente)
 
     def guardar_expresion(self):
         guardadas = expresiones_guardadas()
@@ -850,11 +879,12 @@ class PanelExpresiones(DockWidget):
         guardadas[nom] = valores_de_expresion(self.valores)
         guardar_ajuste("expresiones", guardadas)
         img = self.resultado if self.resultado is not None else self.origen
-        if img is not None:
+        if img is not None and self.base_del_personaje() is None:   # con base, la miniatura sale de la base
             guardar_miniatura(nom, img)
         self.gesto = ("emociones", nom)
         self._rellenar_expresiones()
         self._avisar(t("st_expr_saved", name=nom))
+        self.miniaturas_que_faltan()
 
     def _gesto_rapido(self, cat, nom):
         gestos = dict(dict(nucleo.JUEGO + [("cabeza", nucleo.CABEZA)])[cat])
@@ -986,6 +1016,8 @@ class PanelExpresiones(DockWidget):
         if ruta:
             guardar_ajuste("base_ruta", ruta)
             self._rellenar_personajes()
+            borrar_miniaturas_personaje()   # se rehacen con la base nueva
+            QTimer.singleShot(0, self._expresiones_del_personaje)
             self._avisar(t("st_base_saved", file=ruta), temporal=False)
         else:
             self._avisar(t("st_base_ready"), temporal=False)
@@ -1021,9 +1053,10 @@ class PanelExpresiones(DockWidget):
                 pass
         return ruta
 
-    def _lanzar(self, modo, tareas, cara_base=None):
+    def _lanzar(self, modo, tareas, cara_base=None, fuente=None):
         self.modo, self.tareas = modo, tareas
-        margen = margen_de(self.origen, self.valores.get("margen", nucleo.MARGEN))
+        fuente = fuente if fuente is not None else self.origen
+        margen = margen_de(fuente, self.valores.get("margen", nucleo.MARGEN))
         retoque = None
         if (self.retocar.isChecked() and modo != "miniaturas") or modo in ("base", "aplicar"):
             retoque = {"estilo_ia": estilo_base(),
@@ -1040,7 +1073,7 @@ class PanelExpresiones(DockWidget):
             if color in COLORES_OJOS:   # que la IA no se invente el color de los ojos
                 # sin peso extra: con peso, SD 1.5 tiñe también el pelo de ese color
                 retoque["texto"] = "%s, %s eyes" % (retoque["texto"].strip().rstrip(","), color)
-        self.trabajo = Trabajo(sobre_blanco(self.origen, 0), margen, tareas, retoque, cara_base)
+        self.trabajo = Trabajo(sobre_blanco(fuente, 0), margen, tareas, retoque, cara_base)
         self.trabajo.aviso.connect(lambda texto: self._avisar(texto, temporal=False))
         self.trabajo.imagen.connect(self._imagen)
         self.trabajo.progreso.connect(self._progreso)
@@ -1071,9 +1104,6 @@ class PanelExpresiones(DockWidget):
             return
         self.resultado = img
         self.vista.poner(self.origen, img)
-        if self.modo == "vista" and self.gesto[0] == "emociones" and self.gesto[1]:
-            guardar_miniatura(self.gesto[1], img)
-            self._rellenar_expresiones()
         if self.modo == "juego":
             cat, nom, _v = self.tareas[indice]
             carpeta = os.path.join(self.juego_carpeta, cat)
@@ -1195,6 +1225,7 @@ class PanelExpresiones(DockWidget):
                 self._rellenar_personajes()   # vuelve al que estaba
             return
         guardar_ajuste("personaje", dato)
+        self._expresiones_del_personaje()
 
     def asegurar_personaje(self):
         """Guardar, la base y el juego de gestos son de un personaje: si no hay ninguno elegido, se crea."""
@@ -1209,6 +1240,13 @@ class PanelExpresiones(DockWidget):
     def poner_personaje(self, nombre):
         guardar_ajuste("personaje", limpiar_nombre(nombre.strip()) if nombre.strip() else "")
         self._rellenar_personajes()
+        self._expresiones_del_personaje()
+
+    def _expresiones_del_personaje(self):
+        """Al cambiar de personaje, la cuadrícula enseña sus miniaturas (y genera las que le falten)."""
+        if hasattr(self, "lista_expresiones"):
+            self._rellenar_expresiones()
+            self.miniaturas_que_faltan()
 
     def destino(self):
         """Carpeta donde se guarda ("" si no hay)."""
@@ -1379,10 +1417,28 @@ def valores_de_expresion(valores):
 
 
 
-def ruta_miniatura(nom):
+def carpeta_miniaturas():
+    """Las miniaturas son de cada personaje (hechas con su base); sin personaje, las de siempre."""
     from .idiomas import RUTA_AJUSTES
     carpeta = os.path.join(os.path.dirname(RUTA_AJUSTES), "expresiones_miniaturas")
-    return os.path.join(carpeta, hashlib.md5(nom.encode("utf-8")).hexdigest()[:16] + ".png")
+    personaje = limpiar_nombre(leer_ajuste("personaje", "") or "")
+    return os.path.join(carpeta, personaje) if personaje else carpeta
+
+
+def ruta_miniatura(nom):
+    return os.path.join(carpeta_miniaturas(), hashlib.md5(nom.encode("utf-8")).hexdigest()[:16] + ".png")
+
+
+def borrar_miniaturas_personaje():
+    carpeta = carpeta_miniaturas()
+    if not leer_ajuste("personaje", ""):
+        return
+    try:
+        for f in os.listdir(carpeta):
+            if f.endswith(".png"):
+                os.remove(os.path.join(carpeta, f))
+    except OSError:
+        pass
 
 
 def guardar_miniatura(nom, img):
