@@ -209,14 +209,17 @@ class Trabajo(QThread):
             return None
         cara = cara.copy(m, m, w, h).convertToFormat(QImage.Format_RGB32)
         recorte = self.base.convertToFormat(QImage.Format_RGB32)
-        img = mezclar(recorte, cara, mascara(w, h, lambda d: suave(0.05, 0.20, d)))
+        # Solo la cara (un óvalo en el centro) es de la base: el pelo y lo que rodea al recorte se conservan,
+        # y el paso entre las dos es un degradado ancho para que no se note el corte.
+        img = mezclar(recorte, cara, mascara_ovalo(w, h, lambda r: 1 - suave(APLICAR_OVALO[0], APLICAR_OVALO[1], r)))
         if rec is None:
             return img
         self.aviso.emit(t("st_retouch"))
         ia = self._retocar(comfy, QImage(img), rec, zona=img.rect(), referencia=base, pegar=False)
         if ia is None:
             return None
-        return mezclar(img, ia, mascara(w, h, lambda d: suave(0.0, 0.06, d)))
+        # La IA cubre la cara y la zona de unión (donde se juntan los dos pelos); lo de fuera queda como estaba
+        return mezclar(img, ia, mascara_ovalo(w, h, lambda r: 1 - suave(APLICAR_OVALO[1], APLICAR_OVALO[1] + 0.2, r)))
 
     def _retocar(self, comfy, img, rec, zona=None, referencia=None, pegar=True):
         if zona is None:
@@ -304,16 +307,18 @@ def suave(a, b, x):
     return x * x * (3 - 2 * x)
 
 
-def mascara(w, h, forma, n=64):
-    """Máscara en escala de grises (blanco = se ve lo de encima) según la distancia al borde:
-    0 en el borde y 1 en el centro. Se calcula en pequeño y se amplía suavizada."""
+APLICAR_OVALO = (0.55, 0.85)   # «Aplicar base»: la base entera hasta 0.55 del óvalo y se funde hasta 0.85
+
+
+def mascara_ovalo(w, h, forma, n=64):
+    """Como «mascara», pero según la distancia al centro en un óvalo del tamaño del recorte (0 centro, 1 borde)."""
     cw, ch = (n, max(8, n * h // max(1, w))) if w >= h else (max(8, n * w // max(1, h)), n)
     peq = QImage(cw, ch, QImage.Format_ARGB32)
     for y in range(ch):
-        dy = min(y + 0.5, ch - y - 0.5) / (ch / 2.0)
+        dy = (y + 0.5 - ch / 2.0) / (ch / 2.0)
         for x in range(cw):
-            d = min(dy, min(x + 0.5, cw - x - 0.5) / (cw / 2.0))
-            a = int(round(255 * min(1.0, max(0.0, forma(d)))))
+            dx = (x + 0.5 - cw / 2.0) / (cw / 2.0)
+            a = int(round(255 * min(1.0, max(0.0, forma((dx * dx + dy * dy) ** 0.5)))))
             peq.setPixel(x, y, (a << 24) | 0xFFFFFF)
     return peq.scaled(w, h, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
 
