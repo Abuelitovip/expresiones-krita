@@ -389,7 +389,7 @@ def flujo_retoque(imagen, referencia, est, fuerza, texto, rec, semilla=1, negati
         "3": {"class_type": "VAEEncode", "inputs": {"pixels": ["2", 0], "vae": ["1", 2]}},
         "4": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["1", 1], "text": _texto_estilo(est["positivo"], texto)}},
         "5": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["1", 1],
-                                                         "text": (est["negativo"].strip() + negativo).strip(" ,")}},
+                                                         "text": ", ".join(x for x in (est["negativo"].strip(" ,"), negativo.strip(" ,")) if x)}},
     }
     modelo_sd, pos, neg = ["1", 0], ["4", 0], ["5", 0]
     if est["rescale"] > 0:
@@ -561,7 +561,7 @@ def flujo_base(imagen, est, fuerza, texto, semilla=1, negativo="", variantes=3, 
         "3": {"class_type": "VAEEncode", "inputs": {"pixels": ["2", 0], "vae": ["1", 2]}},
         "4": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["1", 1], "text": _texto_estilo(est["positivo"], texto)}},
         "5": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["1", 1],
-                                                         "text": (est["negativo"].strip() + negativo).strip(" ,")}},
+                                                         "text": ", ".join(x for x in (est["negativo"].strip(" ,"), negativo.strip(" ,")) if x)}},
     }
     modelo = ["1", 0]
     if est["rescale"] > 0:

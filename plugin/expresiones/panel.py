@@ -208,6 +208,7 @@ class Trabajo(QThread):
             return None
         cara = cara.copy(m, m, w, h).convertToFormat(QImage.Format_RGB32)
         recorte = self.base.convertToFormat(QImage.Format_RGB32)
+        cara = igualar_color(cara, recorte, w, h)   # con el tono de piel del recorte (cuello, alrededor)
         # Solo la cara (un óvalo en el centro) es de la base: el pelo y lo que rodea al recorte se conservan,
         # y el paso entre las dos es un degradado ancho para que no se note el corte.
         img = mezclar(recorte, cara, mascara_ovalo(w, h, lambda r: 1 - suave(APLICAR_OVALO[0], APLICAR_OVALO[1], r)))
@@ -247,7 +248,7 @@ class Trabajo(QThread):
         semilla = int.from_bytes(os.urandom(4), "little")
 
         flujo = nucleo.flujo_base(nombre_ia, est, self.retoque.get("fuerza", nucleo.APLICAR_FUERZA), "",
-                                  semilla=semilla, variantes=total)
+                                  semilla=semilla, variantes=total, negativo=APLICAR_NEGATIVO)
         res = comfy.ejecutar(flujo, "8", alto=lambda: self.alto, todas=True)
         if not res:
             return
@@ -369,7 +370,48 @@ def mascara_seleccion(cw, ch, ox, oy, w, h, forma=None):
     return peq.scaled(cw, ch, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
 
 
-APLICAR_OVALO = (0.55, 0.85)   # «Aplicar base»: la base entera hasta 0.55 del óvalo y se funde hasta 0.85
+APLICAR_OVALO = (0.55, 0.85)
+# Lo que el modelo tiende a inventar en caras de anime al refinar sin texto
+APLICAR_NEGATIVO = "face paint, facial marks, facial tattoo, scars, lines on face, stripes on face, war paint"
+
+
+def igualar_color(img, ref, w, h):
+    """Pasa a «img» el tono de piel de «ref»: media y contraste de cada canal, medidos en el centro de la cara
+    de las dos (un óvalo), para que la cara puesta tenga el color del cuello y de lo de alrededor."""
+    def bytes_de(im):
+        im = im.convertToFormat(QImage.Format_RGB32)
+        return im, bytearray(im.constBits().asstring(im.sizeInBytes())), im.bytesPerLine()
+
+    def medidas(datos, bpl):
+        paso = max(1, int((w * h / 4000.0) ** 0.5))
+        suma, suma2, n = [0.0] * 3, [0.0] * 3, 0
+        for y in range(0, h, paso):
+            dy = (y - h / 2.0) / (h / 2.0)
+            for x in range(0, w, paso):
+                dx = (x - w / 2.0) / (w / 2.0)
+                if dx * dx + dy * dy > 0.45 ** 2:
+                    continue
+                i = y * bpl + x * 4
+                for c in range(3):
+                    v = datos[i + c]
+                    suma[c] += v
+                    suma2[c] += v * v
+                n += 1
+        if n == 0:
+            return None
+        med = [s / n for s in suma]
+        return med, [max(1.0, (s2 / n - m * m) ** 0.5) for s2, m in zip(suma2, med)]
+    img, datos, bpl = bytes_de(img)
+    _r, dref, bplr = bytes_de(ref)
+    a, b = medidas(datos, bpl), medidas(dref, bplr)
+    if a is None or b is None:
+        return img
+    for c in range(3):   # B, G, R en memoria
+        k = min(1.4, max(0.7, b[1][c] / a[1][c]))
+        tabla = bytes(max(0, min(255, int(round((v - a[0][c]) * k + b[0][c])))) for v in range(256))
+        datos[c::4] = bytes(datos[c::4]).translate(tabla)
+    nueva = QImage(bytes(datos), img.width(), img.height(), bpl, QImage.Format_RGB32)
+    return nueva.copy()   # «Aplicar base»: la base entera hasta 0.55 del óvalo y se funde hasta 0.85
 
 
 def mascara_ovalo(w, h, forma, n=64):
