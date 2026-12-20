@@ -943,22 +943,20 @@ class PanelExpresiones(DockWidget):
         self.variantes = []
         self._lanzar("base", [(self.gesto[0], self.gesto[1], dict(self.valores))])
 
-    def cara_base(self):
-        """La última cara base: la de esta sesión o, si no, la última guardada."""
-        if getattr(self, "_cara_base", None) is None:
-            ruta = leer_ajuste("base_ruta", "")
-            if ruta and os.path.isfile(ruta):
-                img = QImage(ruta)
-                if not img.isNull():
-                    self._cara_base = img
-        return getattr(self, "_cara_base", None)
-
     def aplicar_base(self):
-        """Cambia la cara del recorte por la cara base, con la pose y el gesto del recorte, y mezcla el borde."""
-        base = self.cara_base()
-        if base is None:
-            QMessageBox.information(self, t("app_title"), t("msg_no_base"))
+        """Cambia la cara del recorte por la cara base que se elija (de cualquier personaje, o cualquier imagen),
+        con la pose y el gesto del recorte, y mezcla el borde."""
+        if self.trabajo is not None:
             return
+        self._actualizar_destino()
+        ruta = DialogoBases(self, self.destino(), self.nombre_personaje()).elegir()
+        if not ruta:
+            return
+        base = QImage(ruta)
+        if base.isNull():
+            QMessageBox.warning(self, t("app_title"), t("err_empty"))
+            return
+        guardar_ajuste("base_ruta", ruta)
         if self.origen is None:
             self.tomar()
             if self.origen is None:
@@ -971,7 +969,6 @@ class PanelExpresiones(DockWidget):
         self._lanzar("aplicar", [("", "", v)], cara_base=base)
 
     def _base_lista(self, img):
-        self._cara_base = QImage(img)
         self.resultado = img
         self.aplicar_capa()
         self.origen = img                       # la cara retocada pasa a ser la base (mismo sitio del lienzo)
@@ -991,21 +988,23 @@ class PanelExpresiones(DockWidget):
             self._avisar(t("st_base_ready"), temporal=False)
 
     def _guardar_base(self, img):
-        """Guarda la base en «base/» del destino (la galería activa, si es el destino) con un nombre
-        numerado (base_01, base_02…), para no sustituir nunca una base anterior. Devuelve la ruta o ""."""
+        """Guarda la base en «Personajes/» del destino (la galería activa, si es el destino), todas juntas,
+        con nombre numerado (Jinx_base_01, Jinx_base_02…; sin personaje, base_01…), para no sustituir nunca
+        una base anterior. Devuelve la ruta o ""."""
         self._actualizar_destino()
         carpeta = self.destino()
         if not carpeta or not os.path.isdir(carpeta):
             return ""
-        carpeta = os.path.join(self.carpeta_personaje(carpeta), "base")
+        carpeta = os.path.join(carpeta, CARPETA_BASES)
         try:
             os.makedirs(carpeta, exist_ok=True)
         except OSError:
             return ""
+        prefijo = (self.nombre_personaje() + "_base") if self.nombre_personaje() else "base"
         n = 1
-        while os.path.exists(os.path.join(carpeta, "base_%02d.png" % n)):
+        while os.path.exists(os.path.join(carpeta, "%s_%02d.png" % (prefijo, n))):
             n += 1
-        ruta = os.path.join(carpeta, "base_%02d.png" % n)
+        ruta = os.path.join(carpeta, "%s_%02d.png" % (prefijo, n))
         img = QImage(img)
         for clave, valor in getattr(self, "datos_base", {}).items():   # semilla, estilo, fuerza… (texto del PNG)
             img.setText(clave, str(valor))
@@ -1160,9 +1159,12 @@ class PanelExpresiones(DockWidget):
         self._avisar(t("st_applied", name=nombre))
 
     def carpeta_personaje(self, carpeta):
-        """Con nombre de personaje, todo va a «<destino>/<Nombre>_cara»; sin nombre, al destino tal cual."""
-        nombre = limpiar_nombre(self.personaje.text()) if hasattr(self, "personaje") else ""
-        return os.path.join(carpeta, nombre + "_cara") if nombre and carpeta else carpeta
+        """Con nombre de personaje, todo va a «<destino>/<Nombre>»; sin nombre, al destino tal cual."""
+        nombre = self.nombre_personaje()
+        return os.path.join(carpeta, nombre) if nombre and carpeta else carpeta
+
+    def nombre_personaje(self):
+        return limpiar_nombre(self.personaje.text()) if hasattr(self, "personaje") else ""
 
     def destino(self):
         """Carpeta donde se guarda ("" si no hay)."""
@@ -1490,8 +1492,101 @@ class DialogoVariantes(QDialog):
         return self.elegida if self.exec_() == QDialog.Accepted else None
 
 
+CARPETA_BASES = "Personajes"   # todas las caras base juntas: Jinx_base_01.png, Ray_base_01.png…
+
+
+def bases_guardadas(carpeta):
+    """[(personaje, ruta)] de las caras base: las de «Personajes/» (el personaje sale del nombre del archivo)
+    y, de versiones anteriores, las carpetas «base» del destino y de cada personaje. Ordenadas por personaje
+    y, dentro, las más nuevas primero."""
+    if not carpeta or not os.path.isdir(carpeta):
+        return []
+    lista = []
+
+    def pngs(d):
+        try:
+            return [os.path.join(d, f) for f in os.listdir(d) if f.lower().endswith(".png")]
+        except OSError:
+            return []
+    for ruta in pngs(os.path.join(carpeta, CARPETA_BASES)):
+        nom = os.path.splitext(os.path.basename(ruta))[0]
+        lista.append((nom.rsplit("_base_", 1)[0] if "_base_" in nom else "", ruta))
+    antiguas = [("", os.path.join(carpeta, "base"))]
+    try:
+        antiguas += [(d, os.path.join(carpeta, d, "base")) for d in os.listdir(carpeta)]
+    except OSError:
+        pass
+    for personaje, d in antiguas:
+        personaje = personaje[:-5] if personaje.endswith("_cara") else personaje
+        lista += [(personaje, r) for r in pngs(d)]
+    lista.sort(key=lambda x: (x[0].lower(), -os.path.getmtime(x[1])))
+    return lista
+
+
+class DialogoBases(QDialog):
+    """«Aplicar base»: elige una cara base guardada (de cualquier personaje) u otra imagen cualquiera."""
+
+    def __init__(self, padre, carpeta, personaje):
+        super().__init__(padre)
+        self.setWindowTitle(t("bases_title"))
+        self.carpeta, self.ruta = carpeta, ""
+        capa = QVBoxLayout(self)
+        self.lista = QListWidget()
+        self.lista.setViewMode(QListWidget.IconMode)
+        self.lista.setIconSize(QSize(96, 96))
+        self.lista.setGridSize(QSize(124, 134))
+        self.lista.setResizeMode(QListWidget.Adjust)
+        self.lista.setMovement(QListWidget.Static)
+        self.lista.setWordWrap(True)
+        elegida = None
+        ultima = leer_ajuste("base_ruta", "")
+        for nombre, ruta in bases_guardadas(carpeta):
+            img = QImage(ruta)
+            if img.isNull():
+                continue
+            item = QListWidgetItem(QIcon(QPixmap.fromImage(img.scaled(96, 96, Qt.KeepAspectRatio, Qt.SmoothTransformation))),
+                                   "%s\n%s" % (nombre or t("bases_no_char"), os.path.splitext(os.path.basename(ruta))[0]))
+            item.setData(Qt.UserRole, ruta)
+            item.setToolTip(ruta)
+            self.lista.addItem(item)
+            # marcada: la última del personaje escrito; si no, la última que se usó
+            if elegida is None and personaje and nombre.lower() == personaje.lower():
+                elegida = item
+            if ruta == ultima and not personaje:
+                elegida = item
+        if self.lista.count():
+            self.lista.setCurrentItem(elegida or self.lista.item(0))
+            capa.addWidget(self.lista, 1)
+        else:
+            capa.addWidget(QLabel(t("bases_none")))
+        self.lista.itemDoubleClicked.connect(lambda _i: self.accept())
+        botones = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        otra = botones.addButton(t("bases_other"), QDialogButtonBox.ActionRole)
+        otra.clicked.connect(self._otra)
+        botones.button(QDialogButtonBox.Ok).setEnabled(self.lista.count() > 0)
+        botones.accepted.connect(self.accept)
+        botones.rejected.connect(self.reject)
+        capa.addWidget(botones)
+        self.resize(560, 420)
+
+    def _otra(self):
+        ruta, _f = QFileDialog.getOpenFileName(self, t("bases_other"), self.carpeta or "",
+                                               "Images (*.png *.jpg *.jpeg *.webp *.bmp)")
+        if ruta:
+            self.ruta = ruta
+            self.done(QDialog.Accepted)
+
+    def elegir(self):
+        if self.exec_() != QDialog.Accepted:
+            return ""
+        if self.ruta:
+            return self.ruta
+        item = self.lista.currentItem()
+        return item.data(Qt.UserRole) if item is not None else ""
+
+
 class DialogoGuardar(QDialog):
-    """Pide solo el nombre del GESTO (el archivo): el personaje ya va en la carpeta (Nombre_cara)."""
+    """Pide solo el nombre del GESTO (el archivo): el personaje ya va en la carpeta con su nombre."""
 
     def __init__(self, padre, carpeta, gesto):
         super().__init__(padre)

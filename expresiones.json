@@ -1,3 +1,34 @@
 {
-    "idioma": "en"
+    "idioma": "en",
+    "expresiones": {
+        "Happy": {
+            "smile": 1.0,
+            "eyebrow": -3,
+            "aaa": 10
+        },
+        "Surprised": {
+            "eyebrow": -10,
+            "aaa": 35,
+            "blink": 4
+        },
+        "Angry": {
+            "eyebrow": 15,
+            "smile": -0.3,
+            "blink": -4
+        },
+        "Sad": {
+            "eyebrow": -10,
+            "smile": -0.3,
+            "pupil_y": -4
+        },
+        "My gesture": {
+            "aaa": 60,
+            "smile": 1.0,
+            "blink": 5,
+            "eyebrow": -3,
+            "rotate_pitch": -20
+        }
+    },
+    "expresiones_iniciadas": true,
+    "tam_expresiones": 64
 }
