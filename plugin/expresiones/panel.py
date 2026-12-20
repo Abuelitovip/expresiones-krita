@@ -939,11 +939,8 @@ class PanelExpresiones(DockWidget):
                 return
         if self.trabajo is not None:
             return
-        if not self.nombre_personaje():   # la base es de un personaje: se pide su nombre (vacío = sin nombre)
-            nombre, ok = QInputDialog.getText(self, t("ask_char_title"), t("ask_char"))
-            if not ok:
-                return
-            self.poner_personaje(nombre)
+        if not self.asegurar_personaje():
+            return
         self.pendiente = False
         self.variantes = []
         self._lanzar("base", [(self.gesto[0], self.gesto[1], dict(self.valores))])
@@ -1199,6 +1196,16 @@ class PanelExpresiones(DockWidget):
             return
         guardar_ajuste("personaje", dato)
 
+    def asegurar_personaje(self):
+        """Guardar, la base y el juego de gestos son de un personaje: si no hay ninguno elegido, se crea."""
+        if self.nombre_personaje():
+            return True
+        nombre, ok = QInputDialog.getText(self, t("ask_char_title"), t("ask_char"))
+        if not ok or not limpiar_nombre(nombre):
+            return False
+        self.poner_personaje(nombre)
+        return True
+
     def poner_personaje(self, nombre):
         guardar_ajuste("personaje", limpiar_nombre(nombre.strip()) if nombre.strip() else "")
         self._rellenar_personajes()
@@ -1212,6 +1219,8 @@ class PanelExpresiones(DockWidget):
     def guardar(self):
         if self.resultado is None:
             QMessageBox.information(self, t("app_title"), t("err_no_result"))
+            return
+        if not self.asegurar_personaje():
             return
         self._actualizar_destino()
         carpeta = self.destino()
@@ -1253,6 +1262,8 @@ class PanelExpresiones(DockWidget):
             self.tomar()
             if self.origen is None:
                 return
+        if not self.asegurar_personaje():
+            return
         self._actualizar_destino()
         carpeta = self.destino()
         if not carpeta or not os.path.isdir(carpeta):
