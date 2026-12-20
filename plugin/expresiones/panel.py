@@ -190,7 +190,19 @@ class Trabajo(QThread):
         return True
 
     def _caja_cara(self, comfy, img):
-        """QRect de la cara más grande de «img» (detector de caras del servidor) o None."""
+        """QRect de la cara más grande de «img» (detector de caras del servidor) o None. Si no la encuentra,
+        prueba otra vez con la imagen ampliada con margen: en un primer plano la cara llena todo y el
+        detector no la ve."""
+        caja = self._detectar_cara(comfy, img)
+        if caja is None and img is not None and not img.isNull():
+            m = max(img.width(), img.height()) // 2
+            zona = QRect(-m, -m, img.width() + 2 * m, img.height() + 2 * m)
+            caja = self._detectar_cara(comfy, ampliar_bordes(img.convertToFormat(QImage.Format_RGB32), zona))
+            if caja is not None:
+                caja = caja.translated(-m, -m)
+        return caja
+
+    def _detectar_cara(self, comfy, img):
         try:
             if nucleo.NODO_CARAS not in comfy.pedir("/object_info/" + nucleo.NODO_CARAS, timeout=20):
                 return None
@@ -216,11 +228,13 @@ class Trabajo(QThread):
             zona = zona_de_cara(caja, completo.width(), completo.height())
             # De la base solo la cara (no su pelo ni su fondo): un óvalo centrado en la cara y de su forma,
             # que llega hasta su borde (centrado en la zona, la boca y la barbilla quedaban a medio mezclar)
+            # (algo más abajo y más alto que la caja: así la barbilla de la base entra entera y no quedan
+            #  dos barbillas a medio mezclar cuando las caras tienen distinta proporción)
             centro = ((caja.center().x() - zona.x()) / (zona.width() / 2.0) - 1.0,
-                      (caja.center().y() - zona.y()) / (zona.height() / 2.0) - 1.0)
-            escala = (caja.width() / float(zona.width()), caja.height() / float(zona.height()))
+                      (caja.center().y() + caja.height() * 0.12 - zona.y()) / (zona.height() / 2.0) - 1.0)
+            escala = (caja.width() / float(zona.width()), caja.height() * 1.2 / float(zona.height()))
             f = max(escala)
-            ovalo = (0.8, 1.15)
+            ovalo = (0.8, 1.1)
         recorte = completo.copy(zona)
         w, h = recorte.width(), recorte.height()
         m = margen_de(recorte, self.margen / float(max(completo.width(), completo.height())))
