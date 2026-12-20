@@ -213,8 +213,8 @@ class Trabajo(QThread):
         if rec is None:
             self.imagen.emit(0, img)
             return
-        # Después, como «Image Generation» de Krita AI con tu estilo: varias variantes de una vez (las que sacaría
-        # Krita AI con tu configuración) y FaceID con la base para que siga siendo esa cara. Se elige una al terminar.
+        # Después, como hacerlo a mano en «Image Generation» de Krita AI: tu estilo, sin texto, sobre todo el
+        # recuadro a la fuerza de «Aplicar base» (50 %), y tantas variantes como saca Krita AI. Se elige una al terminar.
         est = nucleo.ajustes_estilo(self.retoque.get("estilo_ia", ""), rec["modelos"])
         if est is None:
             self.fallo.emit("error", t("err_no_style", name=self.retoque.get("estilo_ia", "")))
@@ -224,26 +224,20 @@ class Trabajo(QThread):
             return
         w2, h2 = nucleo.tamano_modelo(w, h, nucleo.es_sdxl(est["modelo"]), est["resolucion"])
         nombre_ia = subir(img.scaled(w2, h2, Qt.IgnoreAspectRatio, Qt.SmoothTransformation))
-        referencia = subir(base.scaled(w2, h2, Qt.IgnoreAspectRatio, Qt.SmoothTransformation))
         total = nucleo.variantes_krita(w2, h2)
         self.aviso.emit(t("st_apply_variants", total=total))
         semilla = int.from_bytes(os.urandom(4), "little")
 
-        def lanzar(r):
-            flujo = nucleo.flujo_base(nombre_ia, est, self.retoque.get("fuerza", nucleo.APLICAR_FUERZA),
-                                      self.retoque.get("texto", ""), semilla=semilla,
-                                      negativo=self.retoque.get("negativo", ""), variantes=total, rec=r,
-                                      referencia=referencia)
-            return comfy.ejecutar(flujo, "8", alto=lambda: self.alto, todas=True)
-        res = sin_faceid_si_falla(lanzar, rec)
+        flujo = nucleo.flujo_base(nombre_ia, est, self.retoque.get("fuerza", nucleo.APLICAR_FUERZA), "",
+                                  semilla=semilla, variantes=total)
+        res = comfy.ejecutar(flujo, "8", alto=lambda: self.alto, todas=True)
         if not res:
             return
-        # La IA cubre la cara y la zona de unión (donde se juntan los dos pelos); lo de fuera queda como estaba
-        borde = mascara_ovalo(w, h, lambda r: 1 - suave(APLICAR_OVALO[1], APLICAR_OVALO[1] + 0.2, r))
-        for v, datos_v in enumerate(res):
+        for v, datos_v in enumerate(res):   # el recuadro entero, como lo devuelve la generación
             nuevo = QImage.fromData(datos_v, "PNG")
             if not nuevo.isNull():
-                self.imagen.emit(v, mezclar(img, nuevo.scaled(w, h, Qt.IgnoreAspectRatio, Qt.SmoothTransformation), borde))
+                self.imagen.emit(v, nuevo.scaled(w, h, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+                                 .convertToFormat(QImage.Format_RGB32))
 
     def _retocar(self, comfy, img, rec, zona=None, referencia=None, pegar=True):
         if zona is None:
@@ -1176,7 +1170,8 @@ class PanelExpresiones(DockWidget):
             self.modo = ""
             variantes, self.variantes = self.variantes, []
             if variantes:
-                elegida = variantes[0] if len(variantes) == 1 else DialogoVariantes(self, variantes).elegir()
+                elegida = variantes[0] if len(variantes) == 1 else \
+                    DialogoVariantes(self, variantes, t("apply_pick"), t("apply_pick_tip")).elegir()
                 if elegida is not None:
                     self._base_aplicada(elegida)
                 else:
@@ -1634,9 +1629,10 @@ class DialogoRetoque(QDialog):
 class DialogoVariantes(QDialog):
     """Las caras de «Generar base»: se pulsa la que se quiere usar."""
 
-    def __init__(self, padre, imagenes):
+    def __init__(self, padre, imagenes, titulo=None, consejo=None):
         super().__init__(padre)
-        self.setWindowTitle(t("base_pick"))
+        self.setWindowTitle(titulo or t("base_pick"))
+        self.consejo = consejo or t("base_pick_tip")
         self.imagenes, self.elegida = imagenes, None
         capa = QVBoxLayout(self)
         fila = QHBoxLayout()
@@ -1644,7 +1640,7 @@ class DialogoVariantes(QDialog):
             b = QToolButton()
             b.setIcon(QIcon(QPixmap.fromImage(img.scaled(260, 260, Qt.KeepAspectRatio, Qt.SmoothTransformation))))
             b.setIconSize(QSize(260, 260))
-            b.setToolTip(t("base_pick_tip"))
+            b.setToolTip(self.consejo)
             b.clicked.connect(lambda _=False, i=i: self._elegir(i))
             fila.addWidget(b)
         capa.addLayout(fila)
