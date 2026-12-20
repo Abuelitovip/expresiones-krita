@@ -2479,13 +2479,13 @@ def icono_extremo(clave, maximo):
     elif clave == "pupil_y":             # + mira arriba
         piel()
         ojo(24, 26, iris=(0, -6 * s), abierto=1.6, ancho=14)
-    elif clave == "eyebrow":             # − sube (sorpresa), + frunce (enfado)
+    elif clave == "eyebrow":             # − frunce (enfado), + sube (sorpresa): así se ve en los dibujos
         piel(QRect(4, 4, 40, 40))
         ojo(24, 32, abierto=0.85, ancho=13)
         if maximo:
-            ceja(9, 13, 34, 22)
-        else:
             ceja(9, 15, 39, 14, curva=9)
+        else:
+            ceja(9, 13, 34, 22)
     elif clave == "aaa":                 # − labios apretados, + muy abierta
         piel()
         if maximo:
