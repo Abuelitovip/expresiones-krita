@@ -939,6 +939,12 @@ class PanelExpresiones(DockWidget):
                 return
         if self.trabajo is not None:
             return
+        if not self.nombre_personaje():   # la base es de un personaje: se pide su nombre (vacío = sin nombre)
+            nombre, ok = QInputDialog.getText(self, t("ask_char_title"), t("ask_char"))
+            if not ok:
+                return
+            self.personaje.setText(nombre.strip())
+            guardar_ajuste("personaje", nombre.strip())
         self.pendiente = False
         self.variantes = []
         self._lanzar("base", [(self.gesto[0], self.gesto[1], dict(self.valores))])

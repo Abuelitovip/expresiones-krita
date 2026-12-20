@@ -195,6 +195,8 @@
   "bases_no_char": "(no character)",
   "bases_none": "There are no base faces in the destination's 'Personajes' folder yet. Make one with «Base» or use «Other image…».",
   "bases_other": "Other image…",
+  "ask_char_title": "New character",
+  "ask_char": "What's the character's name?\n(Its base will be saved in 'Personajes' as <Name>_base_01; leave it empty for no name.)",
   "hb_base": "<b>Base</b>: refines the face with your Krita AI style (like doing it by hand), lets you pick among the variants, adds the layer, saves it with its seed in the destination's 'Personajes' folder, uses it as the new base face and turns AI off.",
   "st_base_saved": "✓ New base face ready (layer added, AI off) and saved to {file}",
   "char_label": "Character:",

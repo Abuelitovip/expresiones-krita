@@ -195,6 +195,8 @@
   "bases_no_char": "(sin personaje)",
   "bases_none": "Todavía no hay caras base en la carpeta «Personajes» del destino. Crea una con «Base» o usa «Otra imagen…».",
   "bases_other": "Otra imagen…",
+  "ask_char_title": "Nuevo personaje",
+  "ask_char": "¿Cómo se llama el personaje?\n(Su base se guardará en «Personajes» como <Nombre>_base_01; déjalo vacío para no ponerle nombre.)",
   "hb_base": "<b>Base</b>: refina la cara con tu estilo de Krita AI (como hacerlo a mano), te deja elegir entre las variantes, añade la capa, la guarda con su semilla en la carpeta «Personajes» del destino, la usa como nueva cara base y apaga la IA.",
   "st_base_saved": "✓ Nueva cara base lista (capa añadida, IA desactivada) y guardada en {file}",
   "char_label": "Personaje:",
