@@ -247,8 +247,10 @@ class Trabajo(QThread):
         self.aviso.emit(t("st_apply_variants", total=total))
         semilla = int.from_bytes(os.urandom(4), "little")
 
-        flujo = nucleo.flujo_base(nombre_ia, est, self.retoque.get("fuerza", nucleo.APLICAR_FUERZA), "",
-                                  semilla=semilla, variantes=total, negativo=APLICAR_NEGATIVO)
+        flujo = nucleo.flujo_base(nombre_ia, est, self.retoque.get("fuerza", nucleo.APLICAR_FUERZA),
+                                  self.retoque.get("color_ojos", ""),   # sin texto, salvo el color de ojos elegido
+                                  semilla=semilla, variantes=total,
+                                  negativo=", ".join(x for x in (APLICAR_NEGATIVO, self.retoque.get("negativo", "")) if x))
         res = comfy.ejecutar(flujo, "8", alto=lambda: self.alto, todas=True)
         if not res:
             return
@@ -1224,6 +1226,11 @@ class PanelExpresiones(DockWidget):
             if color in COLORES_OJOS:   # que la IA no se invente el color de los ojos
                 # sin peso extra: con peso, SD 1.5 tiñe también el pelo de ese color
                 retoque["texto"] = "%s, %s eyes" % (retoque["texto"].strip().rstrip(","), color)
+                retoque["texto"] = retoque["texto"].strip(" ,")
+                retoque["color_ojos"] = "%s eyes" % color
+                # y los otros colores en el negativo, para que no los pinte
+                retoque["negativo"] = ", ".join(["%s eyes" % c for c in COLORES_OJOS if c != color] +
+                                                ["%s hair" % color])   # que el color no se pase al pelo
         lleno = getattr(self, "origen_lleno", None)
         plano = lleno[1] if lleno is not None and lleno[0] is fuente else sobre_blanco(fuente, 0)
         self.trabajo = Trabajo(plano, margen, tareas, retoque, cara_base, contexto)
