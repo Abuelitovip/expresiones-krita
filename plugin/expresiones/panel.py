@@ -996,6 +996,11 @@ class PanelExpresiones(DockWidget):
             QMessageBox.warning(self, t("app_title"), t("err_empty"))
             return
         self.origen, self.origen_doc, self.origen_pos, self.origen_texto = img, doc, (x, y), origen
+        # El mismo recuadro sin la forma de la selección: lo que queda fuera de un óvalo o de un borde difuminado
+        # se rellena con lo que hay en el lienzo (no con blanco), para que la IA no pinte bordes blancos.
+        lleno = doc.projection(x, y, img.width(), img.height())
+        self.origen_lleno = (img, lleno.convertToFormat(QImage.Format_RGB32)) \
+            if lleno is not None and not lleno.isNull() else None
         self.resultado = None
         self._actualizar_origen()
         self._actualizar_botones()
@@ -1176,7 +1181,9 @@ class PanelExpresiones(DockWidget):
             if color in COLORES_OJOS:   # que la IA no se invente el color de los ojos
                 # sin peso extra: con peso, SD 1.5 tiñe también el pelo de ese color
                 retoque["texto"] = "%s, %s eyes" % (retoque["texto"].strip().rstrip(","), color)
-        self.trabajo = Trabajo(sobre_blanco(fuente, 0), margen, tareas, retoque, cara_base, contexto)
+        lleno = getattr(self, "origen_lleno", None)
+        plano = lleno[1] if lleno is not None and lleno[0] is fuente else sobre_blanco(fuente, 0)
+        self.trabajo = Trabajo(plano, margen, tareas, retoque, cara_base, contexto)
         self.trabajo.aviso.connect(lambda texto: self._avisar(texto, temporal=False))
         self.trabajo.imagen.connect(self._imagen)
         self.trabajo.progreso.connect(self._progreso)
