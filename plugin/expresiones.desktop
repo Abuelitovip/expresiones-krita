@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Service
+ServiceTypes=Krita/PythonPlugin
+X-KDE-Library=expresiones
+X-Python-2-Compatible=false
+Name=Expresiones (LivePortrait)
+Comment=Cambia boca, ojos, cejas y giro de cabeza de una cara con Advanced LivePortrait usando el servidor local de Krita AI Diffusion

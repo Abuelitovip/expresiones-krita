@@ -1,0 +1,44 @@
+# 🙂 Expresiones para Krita
+
+*(In English: [README.md](README.md))*
+
+![Krita](https://img.shields.io/badge/Krita-5.2%2B-3860A8?logo=krita&logoColor=white)
+![Plataforma](https://img.shields.io/badge/plataforma-Windows-0078D6?logo=windows&logoColor=white)
+
+Un plugin no oficial para Krita que añade el panel **🙂 Expresiones**: cambia boca, ojos, cejas y giro de cabeza de una cara del lienzo con **Advanced LivePortrait** (nodo *Expression Editor*), usando el servidor local de Krita AI Diffusion. No hace falta cambiar al modo de flujos personalizados.
+
+## ✨ Funciones
+
+- 🖼️ **Tomar del lienzo**: usa como cara base la selección (o el lienzo entero). Si la selección tiene forma (lazo, elipse…), el resultado conserva esa transparencia.
+- 🎚️ **Controles** por pestañas: *Boca* (abrir, estirar, redondear, sonrisa), *Ojos* (párpados, guiño, mirada), *Cejas* y *Cabeza* (girar, asentir, inclinar).
+- ⚡ **En directo**: la vista previa se actualiza al mover un control (≈0,5 s por cambio después de la primera carga). Mantén pulsada la vista previa para comparar con la original.
+- 🎭 **Gestos rápidos**: bocas con las letras de **Rhubarb Lip Sync** (A…H, X), ojos, cejas, emociones y tres cuartos de cabeza.
+- 🧩 **Aplicar como capa**: añade el resultado en el mismo sitio de donde salió la cara.
+- 💾 **Guardar…** con nombre y categoría, en la **galería activa** de [Galería de referencias](https://github.com/Abuelitovip/krita-reference-gallery) o en una **carpeta propia** si no la tienes.
+- 🗂️ **Generar todos los gestos**: 27 imágenes de la misma cara (bocas, ojos, cejas, emociones, cabeza), cada una en su categoría. Es el material para animar personajes y sincronizar la boca con el audio.
+- ❓ **Ayuda y estado**: comprueba servidor, nodo y galería. Español e inglés; se pueden añadir idiomas sin tocar el código.
+
+## 🧰 Requisitos
+
+- 🖌️ Krita 5.2+ con [Krita AI Diffusion](https://github.com/Acly/krita-ai-diffusion) y su servidor local (o un ComfyUI propio configurado en AI Diffusion).
+- 🧠 El nodo [Advanced LivePortrait](https://github.com/PowerHouseMan/ComfyUI-AdvancedLivePortrait) en ese servidor (se instala con ComfyUI Manager). La primera vez descarga sus modelos.
+- 🗂️ Opcional: [Galería de referencias](https://github.com/Abuelitovip/krita-reference-gallery) para guardar directamente en tus galerías. Sin ella, el panel usa su propia carpeta.
+
+## 📦 Instalación
+
+1. Cierra Krita del todo.
+2. Descomprime este proyecto en cualquier carpeta.
+3. *(Opcional)* Doble clic en `COMPROBAR.bat` para ver qué falta, sin cambiar nada.
+4. Doble clic en `INSTALAR.bat`. Copia el plugin a `%APPDATA%\krita\pykrita\expresiones` y lo activa (si había una versión anterior, guarda antes una copia en `%APPDATA%\krita\copias_plugin`).
+5. Abre Krita. Si no ves el panel: **Preferencias → Paneles → Expresiones**.
+
+Para quitarlo: cierra Krita y doble clic en `DESINSTALAR.bat`. No borra las imágenes que hayas guardado.
+
+## 🌐 Idiomas
+
+Copia `plugin/expresiones/idiomas/en.json`, renómbralo con el código de tu idioma (`fr.json`…) y traduce solo el texto de la derecha. Lo que falte sale en inglés.
+
+## 🙏 Créditos
+
+- [Krita AI Diffusion](https://github.com/Acly/krita-ai-diffusion) de Acly.
+- [ComfyUI-AdvancedLivePortrait](https://github.com/PowerHouseMan/ComfyUI-AdvancedLivePortrait) de PowerHouseMan, basado en [LivePortrait](https://github.com/KwaiVGI/LivePortrait).
