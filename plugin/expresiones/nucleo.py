@@ -432,24 +432,47 @@ def _carpeta_krita():
     return os.path.join(os.environ.get("APPDATA", ""), "krita")
 
 
-def estilos_krita():
-    """{nombre: datos} de los estilos de Krita AI Diffusion (…/krita/ai_diffusion/styles/*.json)."""
-    carpeta = os.path.join(_carpeta_krita(), "ai_diffusion", "styles")
-    estilos = {}
+def _ajustes_krita_ai():
     try:
-        archivos = sorted(os.listdir(carpeta))
-    except OSError:
-        return estilos
-    for f in archivos:
-        if f.endswith(".json"):
-            try:
-                with open(os.path.join(carpeta, f), encoding="utf-8") as fh:
-                    d = json.load(fh)
-            except (OSError, ValueError):
-                continue
-            if d.get("checkpoints"):
-                estilos[d.get("name") or f[:-5]] = d
+        with open(os.path.join(_carpeta_krita(), "ai_diffusion", "settings.json"), encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return {}
+
+
+def estilos_krita():
+    """{nombre: datos} de los estilos de Krita AI Diffusion: los tuyos (…/krita/ai_diffusion/styles) y,
+    si Krita AI los muestra, los que trae de serie (…/pykrita/ai_diffusion/styles)."""
+    carpetas = [os.path.join(_carpeta_krita(), "ai_diffusion", "styles")]
+    if _ajustes_krita_ai().get("show_builtin_styles", True):
+        carpetas.append(os.path.join(_carpeta_krita(), "pykrita", "ai_diffusion", "styles"))
+    estilos = {}
+    for carpeta in carpetas:
+        try:
+            archivos = sorted(os.listdir(carpeta))
+        except OSError:
+            continue
+        for f in archivos:
+            if f.endswith(".json"):
+                try:
+                    with open(os.path.join(carpeta, f), encoding="utf-8") as fh:
+                        d = json.load(fh)
+                except (OSError, ValueError):
+                    continue
+                nombre = d.get("name") or f[:-5]
+                if d.get("checkpoints") and nombre not in estilos:
+                    estilos[nombre] = dict(d, _archivo=f)
     return estilos
+
+
+def estilo_krita_activo():
+    """El estilo que estás usando en Krita AI (el más reciente); si no se sabe, el primero que haya."""
+    estilos = estilos_krita()
+    for f in _ajustes_krita_ai().get("recent_styles") or []:
+        for nombre, d in estilos.items():
+            if d["_archivo"] == f:
+                return nombre
+    return next(iter(estilos), "")
 
 
 def _samplers_krita():
@@ -461,13 +484,15 @@ def _samplers_krita():
         return {}
 
 
-def ajustes_estilo(nombre):
-    """Lo que usa Krita AI con ese estilo: modelo, sampler, pasos, CFG, textos y resolución. None si no existe."""
+def ajustes_estilo(nombre, modelos=None):
+    """Lo que usa Krita AI con ese estilo: modelo, sampler, pasos, CFG, textos y resolución. None si no existe.
+    Con «modelos» (los del servidor), como Krita AI: el primero de los del estilo que esté instalado."""
     d = estilos_krita().get(nombre)
     if d is None:
         return None
     smp = _samplers_krita().get(d.get("sampler", ""), {})
-    return {"modelo": d["checkpoints"][0], "pasos_minimos": int(smp.get("minimum_steps") or 0),
+    modelo = next((m for m in d["checkpoints"] if modelos is None or m in modelos), d["checkpoints"][0])
+    return {"modelo": modelo, "pasos_minimos": int(smp.get("minimum_steps") or 0),
             "sampler": smp.get("sampler", "dpmpp_2m"), "scheduler": smp.get("scheduler", "karras"),
             "pasos": int(d.get("sampler_steps") or smp.get("steps") or 20),
             "cfg": float(d.get("cfg_scale") or smp.get("cfg") or 5.0),
@@ -498,9 +523,8 @@ def variantes_krita(ancho, alto):
     """Cuántas caras saca Krita AI de una vez (compute_batch_size con su ajuste «batch_size»).
     En SD 1.5 suelen salir varias; en XL, al trabajar a más resolución, normalmente una."""
     try:
-        with open(os.path.join(_carpeta_krita(), "ai_diffusion", "settings.json"), encoding="utf-8") as fh:
-            maximo = int(json.load(fh).get("batch_size", 4))
-    except (OSError, ValueError, TypeError):
+        maximo = int(_ajustes_krita_ai().get("batch_size", 4))
+    except (ValueError, TypeError):
         maximo = 4
     return max(1, min(maximo, 512 * 512 * maximo // max(1, ancho * alto)))
 

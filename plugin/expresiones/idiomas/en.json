@@ -234,6 +234,7 @@
   "base_pick": "Pick the base face",
   "base_pick_tip": "Use this one as the base face",
   "st_base_variant": "Refining the base face ({total} variants)…",
+  "err_style_model": "The style '{name}' uses the model '{model}', which is not on the server. Install it in Krita AI or pick another style in the AI options.",
   "err_no_style": "Krita AI style “{name}” not found. Pick another one in the AI options.",
   "base_strength": "Base strength:",
   "tip_base_strength": "How much «Generate base» repaints the face (your Krita AI 60% ≈ 0.60)",

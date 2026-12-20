@@ -234,6 +234,7 @@
   "base_pick": "Elige la cara base",
   "base_pick_tip": "Usar esta como cara base",
   "st_base_variant": "Refinando la cara base ({total} variantes)…",
+  "err_style_model": "El estilo «{name}» usa el modelo «{model}», que no está en el servidor. Instálalo en Krita AI o elige otro estilo en las opciones de IA.",
   "err_no_style": "No se encuentra el estilo de Krita AI «{name}». Elige otro en las opciones de IA.",
   "base_strength": "Fuerza en Base:",
   "tip_base_strength": "Cuánto repinta «Generar base» la cara (tu 60 % de Krita AI ≈ 0.60)",

@@ -155,9 +155,13 @@ class Trabajo(QThread):
 
     def _variantes_base(self, comfy, img):
         """Refina la cara entera como Krita AI con el estilo elegido y emite cada variante (índice = variante)."""
-        est = nucleo.ajustes_estilo(self.retoque["estilo"])
+        rec = nucleo.recursos_retoque(comfy)
+        est = nucleo.ajustes_estilo(self.retoque["estilo"], rec["modelos"])
         if est is None:
             self.fallo.emit("error", t("err_no_style", name=self.retoque["estilo"]))
+            return False
+        if est["modelo"] not in rec["modelos"]:
+            self.fallo.emit("error", t("err_style_model", name=self.retoque["estilo"], model=est["modelo"]))
             return False
         w, h = nucleo.tamano_modelo(img.width(), img.height(), nucleo.es_sdxl(est["modelo"]), est["resolucion"])
         datos = png_de(img.scaled(w, h, Qt.IgnoreAspectRatio, Qt.SmoothTransformation))
@@ -168,7 +172,6 @@ class Trabajo(QThread):
         self.datos_base = {"estilo": self.retoque["estilo"], "modelo": est["modelo"], "semilla": self.semilla,
                            "fuerza": self.retoque.get("fuerza", nucleo.BASE_FUERZA),
                            "texto": self.retoque.get("texto", ""), "tamano": "%dx%d" % (w, h)}
-        rec = nucleo.recursos_retoque(comfy)
 
         def lanzar(r):
             flujo = nucleo.flujo_base(nombre, est, self.retoque.get("fuerza", nucleo.BASE_FUERZA),
@@ -222,7 +225,7 @@ class Trabajo(QThread):
             return img
         referencia = referencia if referencia is not None else self.base
         # El estilo de Krita AI elegido (modelo, sampler, pasos, CFG y textos); si no existe, los ajustes de siempre
-        est = nucleo.ajustes_estilo(self.retoque.get("estilo_ia", ""))
+        est = nucleo.ajustes_estilo(self.retoque.get("estilo_ia", ""), rec["modelos"])
         if est is None or est["modelo"] not in rec["modelos"]:
             modelos = rec["modelos"]
             est = nucleo.estilo_por_defecto(nucleo.RETOQUE_MODELO if nucleo.RETOQUE_MODELO in modelos else modelos[0])
@@ -1021,7 +1024,7 @@ class PanelExpresiones(DockWidget):
         margen = margen_de(self.origen, self.valores.get("margen", nucleo.MARGEN))
         retoque = None
         if (self.retocar.isChecked() and modo != "miniaturas") or modo in ("base", "aplicar"):
-            retoque = {"estilo_ia": leer_ajuste("base_estilo", BASE_ESTILO),
+            retoque = {"estilo_ia": estilo_base(),
                        "fuerza": float(leer_ajuste("base_fuerza", nucleo.BASE_FUERZA)) if modo == "base" else
                                  nucleo.APLICAR_FUERZA if modo == "aplicar" else
                                  float(leer_ajuste("gestos_fuerza", nucleo.RETOQUE_FUERZA_GESTOS)),
@@ -1031,7 +1034,7 @@ class PanelExpresiones(DockWidget):
             if semilla is not None:
                 retoque["semilla"] = int(semilla)
             if modo == "base":
-                retoque["estilo"] = leer_ajuste("base_estilo", BASE_ESTILO)
+                retoque["estilo"] = estilo_base()
             if color in COLORES_OJOS:   # que la IA no se invente el color de los ojos
                 # sin peso extra: con peso, SD 1.5 tiñe también el pelo de ese color
                 retoque["texto"] = "%s, %s eyes" % (retoque["texto"].strip().rstrip(","), color)
@@ -1299,7 +1302,9 @@ PAGINAS = [("boca", ["boca"]), ("ojos", ["cejas", "ojos"]), ("cabeza", ["cabeza"
 # Colores de ojos para el retoque con IA (clave = palabra del prompt en inglés, valor = color de la muestra)
 COLORES_OJOS = {"brown": "#6b3e1f", "blue": "#3b78c4", "green": "#3f8f4a", "gray": "#8a949c", "amber": "#c98a1c"}
 
-BASE_ESTILO = "NSFW"   # estilo de Krita AI que usa «Generar base» si no se ha elegido otro
+def estilo_base():
+    """Estilo de Krita AI para la IA del panel: el elegido en sus opciones o, si no, el que usas en Krita AI."""
+    return leer_ajuste("base_estilo", "") or nucleo.estilo_krita_activo()
 
 MINI = 64   # las miniaturas de expresiones son capturas de 64×64
 
@@ -1410,7 +1415,7 @@ class DialogoRetoque(QDialog):
             rec = nucleo.recursos_retoque(comfy)
         self.estilo = QComboBox()
         estilos = list(nucleo.estilos_krita())
-        actual = leer_ajuste("base_estilo", BASE_ESTILO)
+        actual = estilo_base()
         self.estilo.addItems(estilos or [actual])
         self.estilo.setCurrentText(actual if actual in estilos or not estilos else estilos[0])
         self.estilo.setToolTip(t("tip_base_style"))
