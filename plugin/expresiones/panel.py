@@ -603,11 +603,11 @@ class PanelExpresiones(DockWidget):
         caja.addLayout(fila)
         fila = QHBoxLayout()
         fila.addWidget(QLabel(t("char_label")))
-        self.personaje = QLineEdit(leer_ajuste("personaje", ""))
-        self.personaje.setPlaceholderText(t("char_hint"))
+        self.personaje = QComboBox()   # los personajes que ya tienen base en «Personajes», y «Nuevo personaje…»
         self.personaje.setToolTip(t("tip_char"))
-        self.personaje.setClearButtonEnabled(True)
-        self.personaje.editingFinished.connect(lambda: guardar_ajuste("personaje", self.personaje.text().strip()))
+        self.personaje.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.personaje.setMinimumContentsLength(8)
+        self.personaje.activated.connect(self._cambio_personaje)
         fila.addWidget(self.personaje, 1)
         caja.addLayout(fila)
         fila = QHBoxLayout()
@@ -943,8 +943,7 @@ class PanelExpresiones(DockWidget):
             nombre, ok = QInputDialog.getText(self, t("ask_char_title"), t("ask_char"))
             if not ok:
                 return
-            self.personaje.setText(nombre.strip())
-            guardar_ajuste("personaje", nombre.strip())
+            self.poner_personaje(nombre)
         self.pendiente = False
         self.variantes = []
         self._lanzar("base", [(self.gesto[0], self.gesto[1], dict(self.valores))])
@@ -989,6 +988,7 @@ class PanelExpresiones(DockWidget):
         ruta = self._guardar_base(img)
         if ruta:
             guardar_ajuste("base_ruta", ruta)
+            self._rellenar_personajes()
             self._avisar(t("st_base_saved", file=ruta), temporal=False)
         else:
             self._avisar(t("st_base_ready"), temporal=False)
@@ -1147,7 +1147,7 @@ class PanelExpresiones(DockWidget):
         if doc is None or self.resultado is None:
             QMessageBox.information(self, t("app_title"), t("err_no_doc"))
             return
-        nombre = (self.personaje.text().strip() or t("layer_name")) + (" · " + nombre_gesto(*self.gesto) if self.gesto[1] else "")
+        nombre = (self.nombre_personaje() or t("layer_name")) + (" · " + nombre_gesto(*self.gesto) if self.gesto[1] else "")
         x, y = self.origen_pos if doc == self.origen_doc else (0, 0)
         if doc.colorModel() == "RGBA" and doc.colorDepth() == "U8":
             img = self.resultado.convertToFormat(QImage.Format_ARGB32)   # en memoria: B,G,R,A como Krita
@@ -1170,7 +1170,38 @@ class PanelExpresiones(DockWidget):
         return os.path.join(carpeta, nombre) if nombre and carpeta else carpeta
 
     def nombre_personaje(self):
-        return limpiar_nombre(self.personaje.text()) if hasattr(self, "personaje") else ""
+        return limpiar_nombre(leer_ajuste("personaje", "") or "")
+
+    def _rellenar_personajes(self):
+        """Desplegable: sin personaje, los que tienen base en «Personajes» (y el actual) y «Nuevo personaje…»."""
+        if not hasattr(self, "personaje"):
+            return
+        actual = self.nombre_personaje()
+        nombres = {n for n, _r in bases_guardadas(self.destino()) if n}
+        if actual:
+            nombres.add(actual)
+        self.personaje.clear()
+        self.personaje.addItem(t("char_none"), "")
+        for n in sorted(nombres, key=str.lower):
+            self.personaje.addItem(n, n)
+        self.personaje.insertSeparator(self.personaje.count())
+        self.personaje.addItem(t("char_new"), None)
+        self.personaje.setCurrentIndex(max(0, self.personaje.findData(actual)))
+
+    def _cambio_personaje(self, indice):
+        dato = self.personaje.itemData(indice)
+        if dato is None:   # «Nuevo personaje…»
+            nombre, ok = QInputDialog.getText(self, t("ask_char_title"), t("ask_char"))
+            if ok and limpiar_nombre(nombre):
+                self.poner_personaje(nombre)
+            else:
+                self._rellenar_personajes()   # vuelve al que estaba
+            return
+        guardar_ajuste("personaje", dato)
+
+    def poner_personaje(self, nombre):
+        guardar_ajuste("personaje", limpiar_nombre(nombre.strip()) if nombre.strip() else "")
+        self._rellenar_personajes()
 
     def destino(self):
         """Carpeta donde se guarda ("" si no hay)."""
@@ -1267,6 +1298,7 @@ class PanelExpresiones(DockWidget):
                                    t("dest_folder", folder=os.path.basename(propia)) if propia else t("dest_folder_none"),
                                    "carpeta")
         self.combo_destino.setItemData(self.combo_destino.count() - 1, propia or t("tip_dest_folder"), Qt.ToolTipRole)
+        QTimer.singleShot(0, self._rellenar_personajes)   # los personajes dependen del destino
         i = self.combo_destino.findData(modo)
         self.combo_destino.setCurrentIndex(i if i >= 0 else 0)
         self.combo_destino.setToolTip(self.destino() or t("tip_dest_folder"))
