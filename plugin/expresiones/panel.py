@@ -1019,6 +1019,21 @@ class PanelExpresiones(DockWidget):
         v.update({k: self.valores[k] for k in nucleo.AJUSTES})
         self._lanzar("aplicar", [("", "", v)], cara_base=base)
 
+    def _base_aplicada(self, img):
+        """La variante elegida de «Aplicar base»: se pone como capa y pasa a ser la cara de trabajo,
+        como si se hubiera tomado del lienzo (los gestos siguientes parten de ella)."""
+        self.resultado = img
+        self.aplicar_capa()
+        self.origen = img
+        self.resultado = None
+        v = dict(nucleo.NEUTRO)                 # el gesto ya está en la cara: los controles vuelven a neutro
+        v.update({k: self.valores[k] for k in nucleo.AJUSTES})
+        self.poner_valores(v)
+        self.gesto = ("", "")
+        self._actualizar_origen()
+        self._actualizar_botones()
+        self._avisar(t("st_apply_done"), temporal=False)
+
     def _base_lista(self, img):
         self.resultado = img
         self.aplicar_capa()
@@ -1079,7 +1094,7 @@ class PanelExpresiones(DockWidget):
         if (self.retocar.isChecked() and modo != "miniaturas") or modo in ("base", "aplicar"):
             retoque = {"estilo_ia": estilo_base(),
                        "fuerza": float(leer_ajuste("base_fuerza", nucleo.BASE_FUERZA)) if modo == "base" else
-                                 nucleo.APLICAR_FUERZA if modo == "aplicar" else
+                                 float(leer_ajuste("aplicar_fuerza", nucleo.APLICAR_FUERZA)) if modo == "aplicar" else
                                  float(leer_ajuste("gestos_fuerza", nucleo.RETOQUE_FUERZA_GESTOS)),
                        "texto": leer_ajuste("retoque_texto", nucleo.RETOQUE_TEXTO)}
             color = leer_ajuste("color_ojos", "")
@@ -1163,9 +1178,7 @@ class PanelExpresiones(DockWidget):
             if variantes:
                 elegida = variantes[0] if len(variantes) == 1 else DialogoVariantes(self, variantes).elegir()
                 if elegida is not None:
-                    self.resultado = elegida
-                    self.vista.poner(self.origen, elegida)
-                    self._avisar(t("st_apply_done"), temporal=False)
+                    self._base_aplicada(elegida)
                 else:
                     self._avisar(t("st_cancelled"))
         if self.modo == "base":
@@ -1577,13 +1590,25 @@ class DialogoRetoque(QDialog):
             fila.addWidget(d, 1)
             fila.addWidget(valor)
             return d, fila
+        def explicar(clave):   # debajo de cada opción, en pequeño: para qué sirve y dónde se usa
+            e = QLabel(t(clave))
+            e.setWordWrap(True)
+            e.setEnabled(False)
+            form.addRow("", e)
+        explicar("retouch_style_use")
         self.fuerza, fila = deslizador("gestos_fuerza", nucleo.RETOQUE_FUERZA_GESTOS, "tip_retouch_strength")
         form.addRow(t("retouch_strength"), fila)
+        explicar("retouch_strength_use")
         self.fuerza_base, fila = deslizador("base_fuerza", nucleo.BASE_FUERZA, "tip_base_strength")
         form.addRow(t("base_strength"), fila)
+        explicar("base_strength_use")
+        self.fuerza_aplicar, fila = deslizador("aplicar_fuerza", nucleo.APLICAR_FUERZA, "apply_strength_use")
+        form.addRow(t("apply_strength"), fila)
+        explicar("apply_strength_use")
         self.texto = QLineEdit(leer_ajuste("retoque_texto", nucleo.RETOQUE_TEXTO))
         self.texto.setPlaceholderText(t("retouch_text_hint"))
         form.addRow(t("retouch_text"), self.texto)
+        explicar("retouch_text_use")
         capa.addLayout(form)
         extras = QLabel(t("retouch_extras", tile=t("yes") if rec["tile"] else t("no"),
                           ipa=t("yes") if rec["ipa"] else t("no")) + "\n" +
@@ -1595,11 +1620,12 @@ class DialogoRetoque(QDialog):
         botones.accepted.connect(self.accept)
         botones.rejected.connect(self.reject)
         capa.addWidget(botones)
-        self.resize(420, 0)
+        self.resize(480, 0)
 
     def accept(self):
         guardar_ajuste("gestos_fuerza", self.fuerza.value() / 100)
         guardar_ajuste("base_fuerza", self.fuerza_base.value() / 100)
+        guardar_ajuste("aplicar_fuerza", self.fuerza_aplicar.value() / 100)
         guardar_ajuste("retoque_texto", self.texto.text())
         guardar_ajuste("base_estilo", self.estilo.currentText())
         super().accept()
