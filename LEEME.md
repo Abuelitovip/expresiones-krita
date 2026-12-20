@@ -12,16 +12,22 @@ Un plugin no oficial para Krita que añade el panel **🙂 Expresiones**: cambia
 - 🖼️ **Tomar del lienzo**: usa como cara base la selección (o el lienzo entero). Si la selección tiene forma (lazo, elipse…), el resultado conserva esa transparencia.
 - 🎚️ **Controles** por pestañas: *Boca* (abrir, estirar, redondear, sonrisa), *Ojos* (párpados, guiño, mirada), *Cejas* y *Cabeza* (girar, asentir, inclinar).
 - ⚡ **En directo**: la vista previa se actualiza al mover un control (≈0,5 s por cambio después de la primera carga). Mantén pulsada la vista previa para comparar con la original.
-- 🎭 **Gestos rápidos**: bocas con las letras de **Rhubarb Lip Sync** (A…H, X), ojos, cejas, emociones y tres cuartos de cabeza.
+- 🎭 **Gestos rápidos**: bocas con las letras de **Rhubarb Lip Sync** (A…H, X), ojos, cejas y tres cuartos de cabeza.
+- 😊 **Expresiones**: cuadrícula con miniaturas que ajusta toda la cara de un clic. Guarda las tuyas y, con clic derecho, actualiza su imagen o sus valores, renómbralas o elimínalas.
+- 👁️ **Color de ojos**: fíjalo para que la IA no se lo invente.
+- 🤖 **Retoque con IA** *(opcional)*: repinta solo lo que cambió con tu estilo de Krita AI, la semilla de la base y FaceID para mantener la misma cara.
+- 🌟 **Base**: refina la cara con tu estilo de Krita AI, eliges entre las variantes y queda guardada (con su semilla) como cara de referencia del personaje.
+- 🔁 **Aplicar base**: cambia otra cara del dibujo por tu cara base, con el giro y el gesto de esa cara, y la IA funde el borde con lo de alrededor.
 - 🧩 **Aplicar como capa**: añade el resultado en el mismo sitio de donde salió la cara.
 - 💾 **Guardar…** con nombre y categoría, en la **galería activa** de [Galería de referencias](https://github.com/Abuelitovip/krita-reference-gallery) o en una **carpeta propia** si no la tienes.
-- 🗂️ **Generar todos los gestos**: 27 imágenes de la misma cara (bocas, ojos, cejas, emociones, cabeza), cada una en su categoría. Es el material para animar personajes y sincronizar la boca con el audio.
+- 🗂️ **Generar todos los gestos**: una imagen por gesto de la misma cara (bocas, ojos, cejas, tus expresiones, cabeza), cada una en su categoría. Es el material para animar personajes y sincronizar la boca con el audio.
 - ❓ **Ayuda y estado**: comprueba servidor, nodo y galería. Español e inglés; se pueden añadir idiomas sin tocar el código.
 
 ## 🧰 Requisitos
 
 - 🖌️ Krita 5.2+ con [Krita AI Diffusion](https://github.com/Acly/krita-ai-diffusion) y su servidor local (o un ComfyUI propio configurado en AI Diffusion).
 - 🧠 El nodo [Advanced LivePortrait](https://github.com/PowerHouseMan/ComfyUI-AdvancedLivePortrait) en ese servidor (se instala con ComfyUI Manager). La primera vez descarga sus modelos.
+- 🤖 Solo para el retoque con IA, «Base» y «Aplicar base»: un modelo de Stable Diffusion en Krita AI (SD 1.5 o SDXL) y, para mantener la cara, IP-Adapter FaceID con insightface.
 - 🗂️ Opcional: [Galería de referencias](https://github.com/Abuelitovip/krita-reference-gallery) para guardar directamente en tus galerías. Sin ella, el panel usa su propia carpeta.
 
 ## 📦 Instalación

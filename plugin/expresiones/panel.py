@@ -1645,7 +1645,9 @@ class DialogoAyuda(QDialog):
 
         # «Botones»: icono + una línea.
         pagina, capa = self._pagina()
-        for nombre_icono, clave in (("lienzo", "hb_take"), ("gesto", "hb_quick"), ("directo", "hb_live"), ("generar", "hb_generate"), ("retoque", "hb_retouch"), ("retoque", "hb_base"),
+        for nombre_icono, clave in (("lienzo", "hb_take"), ("gesto", "hb_quick"), ("gesto", "hb_expr"), ("ojos", "hb_eye_color"),
+                                    ("directo", "hb_live"), ("generar", "hb_generate"), ("retoque", "hb_retouch"), ("retoque", "hb_base"),
+                                    ("aplicar_base", "hb_apply_base"),
                                     ("detener", "hb_stop"), ("ojos", "hb_preview"), ("capa", "hb_apply"),
                                     ("guardar", "hb_save"), ("galeria", "hb_char"), ("galeria", "hb_dest"), ("juego", "hb_set")):
             capa.addLayout(self._fila(nombre_icono, t(clave)))

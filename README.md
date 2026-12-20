@@ -12,16 +12,22 @@ An unofficial Krita plugin that adds an **🙂 Expressions** panel: change the m
 - 🖼️ **Take from canvas**: uses the selection (or the whole canvas) as the base face. If the selection has a shape (lasso, ellipse…), the result keeps that transparency.
 - 🎚️ **Controls** in tabs: *Mouth* (open, stretch, round, smile), *Eyes* (eyelids, wink, gaze), *Eyebrows* and *Head* (turn, nod, tilt).
 - ⚡ **Live**: the preview updates as you move a control (≈0.5 s per change after the first load). Hold the mouse down on the preview to compare with the original.
-- 🎭 **Quick gestures**: mouths named with **Rhubarb Lip Sync** letters (A…H, X), eyes, eyebrows, emotions and three-quarter head turns.
+- 🎭 **Quick gestures**: mouths named with **Rhubarb Lip Sync** letters (A…H, X), eyes, eyebrows and three-quarter head turns.
+- 😊 **Expressions**: a grid of thumbnails that sets the whole face in one click. Save your own and right-click to update their image or values, rename or delete them.
+- 👁️ **Eye color**: lock it so the AI doesn't make one up.
+- 🤖 **AI retouch** *(optional)*: repaints only what changed with your Krita AI style, the base's seed and FaceID to keep the same face.
+- 🌟 **Base**: refines the face with your Krita AI style; you pick among the variants and it's saved (with its seed) as the character's reference face.
+- 🔁 **Apply base**: replaces another face in the drawing with your base face, keeping that face's turn and expression; AI blends the edge with its surroundings.
 - 🧩 **Apply as layer**: adds the result in the same place the face came from.
 - 💾 **Save…** with a name and category, to the **active gallery** of [Reference Gallery](https://github.com/Abuelitovip/krita-reference-gallery), or to **your own folder** if you don't have it.
-- 🗂️ **Generate all gestures**: 27 images of the same face (mouths, eyes, eyebrows, emotions, head), each in its category — material for animating characters and syncing the mouth to audio.
+- 🗂️ **Generate all gestures**: one image per gesture of the same face (mouths, eyes, eyebrows, your expressions, head), each in its category — material for animating characters and syncing the mouth to audio.
 - ❓ **Help and status**: checks the server, node and gallery. English and Spanish; more languages can be added without touching the code.
 
 ## 🧰 Requirements
 
 - 🖌️ Krita 5.2+ with [Krita AI Diffusion](https://github.com/Acly/krita-ai-diffusion) and its local server (or your own ComfyUI set up in AI Diffusion).
 - 🧠 The [Advanced LivePortrait](https://github.com/PowerHouseMan/ComfyUI-AdvancedLivePortrait) node on that server (install it with ComfyUI Manager). It downloads its models the first time.
+- 🤖 Only for AI retouch, Base and Apply base: a Stable Diffusion model in Krita AI (SD 1.5 or SDXL) and, to keep the face, IP-Adapter FaceID with insightface.
 - 🗂️ Optional: [Reference Gallery](https://github.com/Abuelitovip/krita-reference-gallery) to save straight into your galleries. Without it, the panel uses its own folder.
 
 ## 📦 Installation
