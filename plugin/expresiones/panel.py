@@ -820,10 +820,11 @@ class PanelExpresiones(DockWidget):
                 return
             guardadas.pop(nom, None)
             guardar_ajuste("expresiones", guardadas)
-            try:
-                os.remove(ruta_miniatura(nom))
-            except OSError:
-                pass
+            if not CARPETA_EXPRESIONES["ruta"]:   # las imágenes de la galería no se borran: son tuyas
+                try:
+                    os.remove(ruta_miniatura(nom))
+                except OSError:
+                    pass
         else:
             return
         self._rellenar_expresiones()
@@ -841,23 +842,11 @@ class PanelExpresiones(DockWidget):
         return None
 
     def miniaturas_que_faltan(self):
-        """Las expresiones sin captura se generan solas (sin IA, en segundo plano) con la base del personaje
-        elegido, para que cada personaje vea sus expresiones en su cara; si aún no tiene base, con la cara tomada."""
+        """Las expresiones que el personaje aún no tiene en «<destino>/<Nombre>/emociones» se generan solas
+        (sin IA, en segundo plano) con su base; si aún no tiene base, con la cara tomada. Las que ya están no se
+        tocan: son su ficha de expresiones (para cambiar una, «Actualizar imagen»)."""
         if self.trabajo is not None:
             return
-        # Primero, las que ya están en la galería: «Generar todos los gestos» guarda cada expresión del
-        # personaje en «<destino>/<Nombre>/emociones/<expresión>.png»; la miniatura es esa imagen en pequeño.
-        carpeta = self.carpeta_personaje(self.destino()) if self.nombre_personaje() else ""
-        hechas = False
-        for nom in expresiones_guardadas():
-            ya = os.path.join(carpeta, "emociones", nom + ".png") if carpeta else ""
-            if ya and not os.path.exists(ruta_miniatura(nom)) and os.path.isfile(ya):
-                img = QImage(ya)
-                if not img.isNull():
-                    guardar_miniatura(nom, img)
-                    hechas = True
-        if hechas:
-            self._rellenar_expresiones()
         fuente = self.base_del_personaje() or self.origen
         if fuente is None:
             return
@@ -1016,7 +1005,6 @@ class PanelExpresiones(DockWidget):
         if ruta:
             guardar_ajuste("base_ruta", ruta)
             self._rellenar_personajes()
-            borrar_miniaturas_personaje()   # se rehacen con la base nueva
             QTimer.singleShot(0, self._expresiones_del_personaje)
             self._avisar(t("st_base_saved", file=ruta), temporal=False)
         else:
@@ -1199,8 +1187,13 @@ class PanelExpresiones(DockWidget):
     def nombre_personaje(self):
         return limpiar_nombre(leer_ajuste("personaje", "") or "")
 
+    def _fijar_carpeta_expresiones(self):
+        nombre, destino = self.nombre_personaje(), self.destino()
+        CARPETA_EXPRESIONES["ruta"] = os.path.join(destino, nombre, "emociones") if nombre and destino else ""
+
     def _rellenar_personajes(self):
         """Desplegable: sin personaje, los que tienen base en «Personajes» (y el actual) y «Nuevo personaje…»."""
+        self._fijar_carpeta_expresiones()
         if not hasattr(self, "personaje"):
             return
         actual = self.nombre_personaje()
@@ -1225,6 +1218,7 @@ class PanelExpresiones(DockWidget):
                 self._rellenar_personajes()   # vuelve al que estaba
             return
         guardar_ajuste("personaje", dato)
+        self._fijar_carpeta_expresiones()
         self._expresiones_del_personaje()
 
     def asegurar_personaje(self):
@@ -1417,49 +1411,53 @@ def valores_de_expresion(valores):
 
 
 
+CARPETA_EXPRESIONES = {"ruta": ""}   # «<destino>/<Personaje>/emociones» del personaje elegido (la fija el panel)
+
+
 def carpeta_miniaturas():
-    """Las miniaturas son de cada personaje (hechas con su base); sin personaje, las de siempre."""
+    """Con personaje, sus expresiones son imágenes de su carpeta en la galería («<Nombre>/emociones/»,
+    la misma de «Generar todos los gestos»); sin personaje, capturas de 64×64 en los ajustes del plugin."""
+    if CARPETA_EXPRESIONES["ruta"]:
+        return CARPETA_EXPRESIONES["ruta"]
     from .idiomas import RUTA_AJUSTES
-    carpeta = os.path.join(os.path.dirname(RUTA_AJUSTES), "expresiones_miniaturas")
-    personaje = limpiar_nombre(leer_ajuste("personaje", "") or "")
-    return os.path.join(carpeta, personaje) if personaje else carpeta
+    return os.path.join(os.path.dirname(RUTA_AJUSTES), "expresiones_miniaturas")
 
 
 def ruta_miniatura(nom):
+    if CARPETA_EXPRESIONES["ruta"]:
+        return os.path.join(CARPETA_EXPRESIONES["ruta"], limpiar_nombre(nom) + ".png")
     return os.path.join(carpeta_miniaturas(), hashlib.md5(nom.encode("utf-8")).hexdigest()[:16] + ".png")
-
-
-def borrar_miniaturas_personaje():
-    carpeta = carpeta_miniaturas()
-    if not leer_ajuste("personaje", ""):
-        return
-    try:
-        for f in os.listdir(carpeta):
-            if f.endswith(".png"):
-                os.remove(os.path.join(carpeta, f))
-    except OSError:
-        pass
 
 
 def guardar_miniatura(nom, img):
     ruta = ruta_miniatura(nom)
     try:
         os.makedirs(os.path.dirname(ruta), exist_ok=True)
-        reducida = img.scaled(MINI, MINI, Qt.KeepAspectRatio, Qt.SmoothTransformation)
-        cuadro = QImage(MINI, MINI, QImage.Format_ARGB32)
-        cuadro.fill(Qt.white)
-        p = QPainter(cuadro)
-        p.drawImage((MINI - reducida.width()) // 2, (MINI - reducida.height()) // 2, reducida)
-        p.end()
-        cuadro.save(ruta, "PNG")
+        if CARPETA_EXPRESIONES["ruta"]:   # en la galería: la imagen entera (la cuadrícula la reduce)
+            img.save(ruta, "PNG")
+            return
+        cuadro_mini(img).save(ruta, "PNG")
     except OSError:
         pass
+
+
+def cuadro_mini(img):
+    reducida = img.scaled(MINI, MINI, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+    cuadro = QImage(MINI, MINI, QImage.Format_ARGB32)
+    cuadro.fill(Qt.white)
+    p = QPainter(cuadro)
+    p.drawImage((MINI - reducida.width()) // 2, (MINI - reducida.height()) // 2, reducida)
+    p.end()
+    return cuadro
 
 
 def miniatura(nom):
     ruta = ruta_miniatura(nom)
     if os.path.exists(ruta):
-        return QIcon(QPixmap(ruta))
+        pm = QPixmap(ruta)
+        if pm.width() > MINI or pm.height() > MINI:   # imagen de la galería: en pequeño, centrada sobre blanco
+            pm = QPixmap.fromImage(cuadro_mini(pm.toImage()))
+        return QIcon(pm)
     return icono_mas(False)   # aún sin captura: hueco vacío hasta que se genere
 
 
