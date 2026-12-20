@@ -123,9 +123,7 @@ class Trabajo(QThread):
             nombre = comfy.subir_imagen(self.png, "expresiones_%s.png" % hashlib.md5(self.png).hexdigest()[:16])
             m, w, h = self.margen, self.base.width(), self.base.height()
             if self.cara_base is not None:
-                img = self._aplicar_base(comfy, nombre, rec)
-                if img is not None:
-                    self.imagen.emit(0, img)
+                self._aplicar_base(comfy, nombre, rec)
                 return
             for i, (_cat, _nom, valores) in enumerate(self.tareas):
                 if self.alto:
@@ -213,13 +211,39 @@ class Trabajo(QThread):
         # y el paso entre las dos es un degradado ancho para que no se note el corte.
         img = mezclar(recorte, cara, mascara_ovalo(w, h, lambda r: 1 - suave(APLICAR_OVALO[0], APLICAR_OVALO[1], r)))
         if rec is None:
-            return img
-        self.aviso.emit(t("st_retouch"))
-        ia = self._retocar(comfy, QImage(img), rec, zona=img.rect(), referencia=base, pegar=False)
-        if ia is None:
-            return None
+            self.imagen.emit(0, img)
+            return
+        # Después, como «Image Generation» de Krita AI con tu estilo: varias variantes de una vez (las que sacaría
+        # Krita AI con tu configuración) y FaceID con la base para que siga siendo esa cara. Se elige una al terminar.
+        est = nucleo.ajustes_estilo(self.retoque.get("estilo_ia", ""), rec["modelos"])
+        if est is None:
+            self.fallo.emit("error", t("err_no_style", name=self.retoque.get("estilo_ia", "")))
+            return
+        if est["modelo"] not in rec["modelos"]:
+            self.fallo.emit("error", t("err_style_model", name=self.retoque.get("estilo_ia", ""), model=est["modelo"]))
+            return
+        w2, h2 = nucleo.tamano_modelo(w, h, nucleo.es_sdxl(est["modelo"]), est["resolucion"])
+        nombre_ia = subir(img.scaled(w2, h2, Qt.IgnoreAspectRatio, Qt.SmoothTransformation))
+        referencia = subir(base.scaled(w2, h2, Qt.IgnoreAspectRatio, Qt.SmoothTransformation))
+        total = nucleo.variantes_krita(w2, h2)
+        self.aviso.emit(t("st_apply_variants", total=total))
+        semilla = int.from_bytes(os.urandom(4), "little")
+
+        def lanzar(r):
+            flujo = nucleo.flujo_base(nombre_ia, est, self.retoque.get("fuerza", nucleo.APLICAR_FUERZA),
+                                      self.retoque.get("texto", ""), semilla=semilla,
+                                      negativo=self.retoque.get("negativo", ""), variantes=total, rec=r,
+                                      referencia=referencia)
+            return comfy.ejecutar(flujo, "8", alto=lambda: self.alto, todas=True)
+        res = sin_faceid_si_falla(lanzar, rec)
+        if not res:
+            return
         # La IA cubre la cara y la zona de unión (donde se juntan los dos pelos); lo de fuera queda como estaba
-        return mezclar(img, ia, mascara_ovalo(w, h, lambda r: 1 - suave(APLICAR_OVALO[1], APLICAR_OVALO[1] + 0.2, r)))
+        borde = mascara_ovalo(w, h, lambda r: 1 - suave(APLICAR_OVALO[1], APLICAR_OVALO[1] + 0.2, r))
+        for v, datos_v in enumerate(res):
+            nuevo = QImage.fromData(datos_v, "PNG")
+            if not nuevo.isNull():
+                self.imagen.emit(v, mezclar(img, nuevo.scaled(w, h, Qt.IgnoreAspectRatio, Qt.SmoothTransformation), borde))
 
     def _retocar(self, comfy, img, rec, zona=None, referencia=None, pegar=True):
         if zona is None:
@@ -444,7 +468,9 @@ class PanelExpresiones(DockWidget):
         self.info_origen.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         self.info_origen.setEnabled(False)
         self.boton_ayuda = boton("", t("tip_help"), self.mostrar_ayuda, "ayuda")
+        self.boton_aplicar_base = boton(t("btn_apply_base"), t("tip_apply_base"), self.aplicar_base, "aplicar_base")
         fila.addWidget(self.boton_tomar)
+        fila.addWidget(self.boton_aplicar_base)
         fila.addWidget(self.info_origen, 1)
         fila.addWidget(self.boton_ayuda)
         capa.addLayout(fila)
@@ -580,7 +606,7 @@ class PanelExpresiones(DockWidget):
         self.boton_detener = ancho(boton(t("btn_stop"), t("btn_stop"), self.detener, "detener"))
         self.boton_detener.hide()
         self.boton_base = boton("", t("tip_base"), self.generar_base, "retoque")
-        self.boton_aplicar_base = boton("", t("tip_apply_base"), self.aplicar_base, "aplicar_base")
+
         # Todo en una fila: opciones (en directo, IA y su rueda) y acciones (Neutro, Generar, Base)
         self.en_directo.setText(t("chk_live_short"))
         self.retocar.setText(t("chk_retouch_short"))
@@ -592,7 +618,6 @@ class PanelExpresiones(DockWidget):
         fila.addWidget(self.boton_generar, 1)
         fila.addWidget(self.boton_detener, 1)
         fila.addWidget(self.boton_base)
-        fila.addWidget(self.boton_aplicar_base)
         caja.addLayout(fila)
         capa.addWidget(grupo)
 
@@ -911,7 +936,7 @@ class PanelExpresiones(DockWidget):
         self.boton_tomar.setEnabled(not (ocupado and self.modo == "juego"))
         self.boton_generar.setVisible(not ocupado)
         self.boton_base.setVisible(not ocupado)
-        self.boton_aplicar_base.setVisible(not ocupado)
+        self.boton_aplicar_base.setEnabled(not ocupado)
         self.boton_detener.setVisible(ocupado)
 
     def _avisar(self, texto, temporal=True):
@@ -1088,7 +1113,7 @@ class PanelExpresiones(DockWidget):
 
     def _imagen(self, indice, datos):
         img = con_alfa_de(datos, self.origen)
-        if self.modo == "base":   # se juntan las variantes; al terminar se elige una
+        if self.modo in ("base", "aplicar"):   # se juntan las variantes; al terminar se elige una
             self.variantes.append(img)
             return
         if self.modo == "miniaturas":   # solo el icono: la vista previa no se toca
@@ -1134,6 +1159,15 @@ class PanelExpresiones(DockWidget):
             self._avisar(t("st_thumbs_done"))
         if self.modo == "aplicar":
             self.modo = ""
+            variantes, self.variantes = self.variantes, []
+            if variantes:
+                elegida = variantes[0] if len(variantes) == 1 else DialogoVariantes(self, variantes).elegir()
+                if elegida is not None:
+                    self.resultado = elegida
+                    self.vista.poner(self.origen, elegida)
+                    self._avisar(t("st_apply_done"), temporal=False)
+                else:
+                    self._avisar(t("st_cancelled"))
         if self.modo == "base":
             self.modo = ""
             variantes, self.variantes = self.variantes, []

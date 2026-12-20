@@ -538,9 +538,10 @@ def pasos_krita(fuerza, pasos, minimos=0):
     return pasos, inicio
 
 
-def flujo_base(imagen, est, fuerza, texto, semilla=1, negativo="", variantes=3, rec=None):
+def flujo_base(imagen, est, fuerza, texto, semilla=1, negativo="", variantes=3, rec=None, referencia=None):
     """Refinado de la cara como lo hace Krita AI con un estilo: sus pasos, sampler, CFG y textos, a la
-    resolución del modelo, y todas las variantes en una sola tanda."""
+    resolución del modelo, y todas las variantes en una sola tanda. FaceID usa como cara de referencia
+    «referencia» (otra imagen subida) o, si no se da, la propia imagen."""
     f = {
         "1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": est["modelo"]}},
         "2": {"class_type": "LoadImage", "inputs": {"image": imagen}},
@@ -554,7 +555,9 @@ def flujo_base(imagen, est, fuerza, texto, semilla=1, negativo="", variantes=3, 
         f["9"] = {"class_type": "RescaleCFG", "inputs": {"model": modelo, "multiplier": est["rescale"]}}
         modelo = ["9", 0]
     if rec and rec.get("usar_faceid", True):   # que la cara refinada siga siendo la misma persona
-        con_cara = _faceid(f, modelo, ["2", 0], rec, es_sdxl(est["modelo"]))
+        if referencia:
+            f["40"] = {"class_type": "LoadImage", "inputs": {"image": referencia}}
+        con_cara = _faceid(f, modelo, ["40" if referencia else "2", 0], rec, es_sdxl(est["modelo"]))
         if con_cara is not None:
             modelo = con_cara
     pasos, inicio = pasos_krita(float(fuerza), est["pasos"], est["pasos_minimos"])
