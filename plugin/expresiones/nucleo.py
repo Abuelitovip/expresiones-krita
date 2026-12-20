@@ -465,6 +465,19 @@ def estilos_krita():
     return estilos
 
 
+def seleccion_krita():
+    """Cómo trata Krita AI la selección al generar (en %, como en sus ajustes): ampliar, difuminar, margen de
+    contexto alrededor y transición mínima en píxeles."""
+    a = _ajustes_krita_ai()
+    def num(k, d):
+        try:
+            return float(a.get(k, d))
+        except (TypeError, ValueError):
+            return d
+    return {"crecer": num("selection_grow_offset", 5), "difuminar": num("selection_feather", 5),
+            "margen": num("selection_padding", 7), "transicion": num("selection_min_transition", 40)}
+
+
 def estilo_krita_activo():
     """El estilo que estás usando en Krita AI (el más reciente); si no se sabe, el primero que haya."""
     estilos = estilos_krita()

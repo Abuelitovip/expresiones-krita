@@ -97,8 +97,9 @@ class Trabajo(QThread):
     fallo = pyqtSignal(str, str)          # tipo (server, node, error), detalle
     aviso = pyqtSignal(str)               # texto de estado (p. ej. «retocando…»)
 
-    def __init__(self, base, margen, tareas, retoque=None, cara_base=None):
+    def __init__(self, base, margen, tareas, retoque=None, cara_base=None, contexto=None):
         super().__init__()
+        self.contexto = contexto   # «Aplicar base»: (lienzo alrededor del recorte, x, y del recorte en él, forma)
         self.tareas, self.retoque, self.alto = tareas, retoque, False
         self.base, self.margen = base, margen
         self.cara_base = cara_base   # «Aplicar base»: la cara base que sustituye a la del recorte
@@ -213,8 +214,25 @@ class Trabajo(QThread):
         if rec is None:
             self.imagen.emit(0, img)
             return
-        # Después, como hacerlo a mano en «Image Generation» de Krita AI: tu estilo, sin texto, sobre todo el
-        # recuadro a la fuerza de «Aplicar base» (50 %), y tantas variantes como saca Krita AI. Se elige una al terminar.
+        # Después, como hacerlo a mano en «Image Generation» de Krita AI con la selección: tu estilo, sin texto,
+        # a la fuerza de «Aplicar base» (50 %), generando con lo que rodea a la selección a la vista (su margen de
+        # contexto) y pegando con la selección ampliada y difuminada como en tus ajustes de Krita AI.
+        if self.contexto is not None:
+            lienzo, ox, oy, forma = self.contexto
+        else:
+            lienzo, ox, oy, forma = img, 0, 0, None
+        trabajo = QImage(lienzo).convertToFormat(QImage.Format_RGB32)
+        capa = img.convertToFormat(QImage.Format_ARGB32_Premultiplied)
+        if forma is not None and forma.hasAlphaChannel():
+            p = QPainter(capa)
+            p.setCompositionMode(QPainter.CompositionMode_DestinationIn)
+            p.drawImage(0, 0, forma)
+            p.end()
+        p = QPainter(trabajo)
+        p.drawImage(ox, oy, capa)
+        p.end()
+        cw, ch = trabajo.width(), trabajo.height()
+        masc = mascara_seleccion(cw, ch, ox, oy, w, h, forma)
         est = nucleo.ajustes_estilo(self.retoque.get("estilo_ia", ""), rec["modelos"])
         if est is None:
             self.fallo.emit("error", t("err_no_style", name=self.retoque.get("estilo_ia", "")))
@@ -222,8 +240,8 @@ class Trabajo(QThread):
         if est["modelo"] not in rec["modelos"]:
             self.fallo.emit("error", t("err_style_model", name=self.retoque.get("estilo_ia", ""), model=est["modelo"]))
             return
-        w2, h2 = nucleo.tamano_modelo(w, h, nucleo.es_sdxl(est["modelo"]), est["resolucion"])
-        nombre_ia = subir(img.scaled(w2, h2, Qt.IgnoreAspectRatio, Qt.SmoothTransformation))
+        w2, h2 = nucleo.tamano_modelo(cw, ch, nucleo.es_sdxl(est["modelo"]), est["resolucion"])
+        nombre_ia = subir(trabajo.scaled(w2, h2, Qt.IgnoreAspectRatio, Qt.SmoothTransformation))
         total = nucleo.variantes_krita(w2, h2)
         self.aviso.emit(t("st_apply_variants", total=total))
         semilla = int.from_bytes(os.urandom(4), "little")
@@ -233,11 +251,16 @@ class Trabajo(QThread):
         res = comfy.ejecutar(flujo, "8", alto=lambda: self.alto, todas=True)
         if not res:
             return
-        for v, datos_v in enumerate(res):   # el recuadro entero, como lo devuelve la generación
+        for v, datos_v in enumerate(res):   # solo dentro de la selección ampliada y difuminada (transparente fuera)
             nuevo = QImage.fromData(datos_v, "PNG")
             if not nuevo.isNull():
-                self.imagen.emit(v, nuevo.scaled(w, h, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
-                                 .convertToFormat(QImage.Format_RGB32))
+                nuevo = nuevo.scaled(cw, ch, Qt.IgnoreAspectRatio, Qt.SmoothTransformation).convertToFormat(
+                    QImage.Format_ARGB32_Premultiplied)
+                p = QPainter(nuevo)
+                p.setCompositionMode(QPainter.CompositionMode_DestinationIn)
+                p.drawImage(0, 0, masc)
+                p.end()
+                self.imagen.emit(v, nuevo)
 
     def _retocar(self, comfy, img, rec, zona=None, referencia=None, pegar=True):
         if zona is None:
@@ -323,6 +346,27 @@ def cubrir(img, w, h):
 def suave(a, b, x):
     x = min(1.0, max(0.0, (x - a) / (b - a)))
     return x * x * (3 - 2 * x)
+
+
+def mascara_seleccion(cw, ch, ox, oy, w, h, forma=None):
+    """Máscara de la selección dentro del contexto, como la usa Krita AI: ampliada y difuminada según sus ajustes."""
+    s = nucleo.seleccion_krita()
+    lado = max(w, h)
+    crecer = int(round(lado * s["crecer"] / 100.0))
+    difuminar = max(int(s["transicion"]), int(round(lado * s["difuminar"] / 100.0)))
+    masc = QImage(cw, ch, QImage.Format_ARGB32_Premultiplied)
+    masc.fill(Qt.transparent)
+    p = QPainter(masc)
+    destino = QRect(ox - crecer, oy - crecer, w + 2 * crecer, h + 2 * crecer)
+    if forma is not None and forma.hasAlphaChannel():
+        p.drawImage(destino, forma)
+    else:
+        p.fillRect(destino, Qt.white)
+    p.end()
+    # difuminado: reducir y volver a ampliar suaviza el borde unos «difuminar» píxeles
+    paso = max(2, difuminar // 2)
+    peq = masc.scaled(max(1, cw // paso), max(1, ch // paso), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+    return peq.scaled(cw, ch, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
 
 
 APLICAR_OVALO = (0.55, 0.85)   # «Aplicar base»: la base entera hasta 0.55 del óvalo y se funde hasta 0.85
@@ -1011,14 +1055,47 @@ class PanelExpresiones(DockWidget):
         self.pendiente = False
         v = dict(nucleo.NEUTRO)                 # solo la pose y el gesto del recorte, sin los deslizadores
         v.update({k: self.valores[k] for k in nucleo.AJUSTES})
-        self._lanzar("aplicar", [("", "", v)], cara_base=base)
+        self._lanzar("aplicar", [("", "", v)], cara_base=base, contexto=self._contexto_aplicar())
+
+    def _contexto_aplicar(self):
+        """Lo que rodea a la cara en el lienzo, con el margen de contexto de Krita AI (como hace Image Generation
+        con una selección), para que la IA vea el pelo y el fondo de alrededor. None si no se puede leer."""
+        self.ctx_aplicar = None
+        doc = self._documento_destino()
+        if doc is None or doc != self.origen_doc or self.origen is None:
+            return None
+        s = nucleo.seleccion_krita()
+        x, y = self.origen_pos
+        w, h = self.origen.width(), self.origen.height()
+        lado = max(w, h)
+        m = int(round(lado * (s["crecer"] + s["margen"]) / 100.0)) + max(int(s["transicion"]),
+                                                                       int(round(lado * s["difuminar"] / 100.0)))
+        x0, y0 = max(0, x - m), max(0, y - m)
+        x1, y1 = min(doc.width(), x + w + m), min(doc.height(), y + h + m)
+        doc.waitForDone()
+        lienzo = doc.projection(x0, y0, x1 - x0, y1 - y0)
+        if lienzo is None or lienzo.isNull():
+            return None
+        lienzo = lienzo.convertToFormat(QImage.Format_RGB32)
+        self.ctx_aplicar = (lienzo, x0, y0)
+        return (lienzo, x - x0, y - y0, self.origen)
 
     def _base_aplicada(self, img):
         """La variante elegida de «Aplicar base»: se pone como capa y pasa a ser la cara de trabajo,
         como si se hubiera tomado del lienzo (los gestos siguientes parten de ella)."""
+        ctx = getattr(self, "ctx_aplicar", None)
+        if ctx is not None and ctx[0].size() == img.size():   # la capa cubre el contexto, solo con lo generado
+            lienzo, x0, y0 = ctx
+            self.origen_pos = (x0, y0)
+            cara = QImage(lienzo)
+            p = QPainter(cara)
+            p.drawImage(0, 0, img)
+            p.end()
+        else:
+            cara = img.convertToFormat(QImage.Format_RGB32)
         self.resultado = img
         self.aplicar_capa()
-        self.origen = img
+        self.origen = cara                      # la cara de trabajo: el lienzo con lo generado encima
         self.resultado = None
         v = dict(nucleo.NEUTRO)                 # el gesto ya está en la cara: los controles vuelven a neutro
         v.update({k: self.valores[k] for k in nucleo.AJUSTES})
@@ -1080,7 +1157,7 @@ class PanelExpresiones(DockWidget):
                 pass
         return ruta
 
-    def _lanzar(self, modo, tareas, cara_base=None, fuente=None):
+    def _lanzar(self, modo, tareas, cara_base=None, fuente=None, contexto=None):
         self.modo, self.tareas = modo, tareas
         fuente = fuente if fuente is not None else self.origen
         margen = margen_de(fuente, self.valores.get("margen", nucleo.MARGEN))
@@ -1100,7 +1177,7 @@ class PanelExpresiones(DockWidget):
             if color in COLORES_OJOS:   # que la IA no se invente el color de los ojos
                 # sin peso extra: con peso, SD 1.5 tiñe también el pelo de ese color
                 retoque["texto"] = "%s, %s eyes" % (retoque["texto"].strip().rstrip(","), color)
-        self.trabajo = Trabajo(sobre_blanco(fuente, 0), margen, tareas, retoque, cara_base)
+        self.trabajo = Trabajo(sobre_blanco(fuente, 0), margen, tareas, retoque, cara_base, contexto)
         self.trabajo.aviso.connect(lambda texto: self._avisar(texto, temporal=False))
         self.trabajo.imagen.connect(self._imagen)
         self.trabajo.progreso.connect(self._progreso)
