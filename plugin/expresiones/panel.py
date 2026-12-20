@@ -1952,14 +1952,16 @@ class DialogoVariantes(QDialog):
         self.estado.setEnabled(False)
         capa.addWidget(self.estado)
         botones = QHBoxLayout()
-        self.boton_recalcular = boton("", t("tip_recalc"), self._recalcular, "recalcular")
+        self.boton_recalcular = boton(t("btn_recalc"), t("tip_recalc"), self._recalcular, "recalcular")
         self.boton_recalcular.setVisible(al_recalcular is not None)
         self.boton_aplicar = boton(t("btn_apply_pick"), t("tip_apply_pick"), self._aplicar, "ok")
         cancelar = boton(t("cancel"), "", self.reject, "mal")
+        botones.setSpacing(16)   # centrados y separados
         botones.addStretch(1)
         botones.addWidget(self.boton_aplicar)
         botones.addWidget(self.boton_recalcular)
         botones.addWidget(cancelar)
+        botones.addStretch(1)
         capa.addLayout(botones)
         self.poner(imagenes)
 

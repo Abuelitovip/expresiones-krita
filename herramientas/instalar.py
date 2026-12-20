@@ -84,33 +84,168 @@ def activar(kritarc: Path, valor: bool, probar: bool):
         f"Krita: plugin {'enabled' if valor else 'disabled'} (settings backup: {copia.name}).")
 
 
-def informe_servidor():
-    """Dice qué hay en el servidor de AI Diffusion y si está la Galería. No cambia nada."""
+NODO_CARAS = "krita_face_boxes"   # el mismo nodo que instala «Refinar caras»: si ya está, no se toca
+URL_LIVEPORTRAIT = "https://github.com/PowerHouseMan/ComfyUI-AdvancedLivePortrait/archive/refs/heads/main.zip"
+URL_YOLO = "https://huggingface.co/Bingsu/adetailer/resolve/main/face_yolov8n.pt"
+
+
+def preguntar(es, en):
+    """Sí/no en la consola. Sin consola (instalación automática) es «no»: nunca se descarga sin preguntar."""
+    if not sys.stdin or not sys.stdin.isatty():
+        return False
+    try:
+        r = input((es if ES else en) + (" [s/N] " if ES else " [y/N] ")).strip().lower()
+    except EOFError:
+        return False
+    return r in ("s", "si", "sí", "y", "yes")
+
+
+def descargar(url, destino):
+    import urllib.request
+    say(f"  Descargando {url} …", f"  Downloading {url} …")
+    tmp = Path(str(destino) + ".part")
+    with urllib.request.urlopen(url, timeout=60) as r, open(tmp, "wb") as fh:
+        shutil.copyfileobj(r, fh)
+    tmp.replace(destino)
+
+
+def python_servidor(base):
+    for p in (base / "venv" / "Scripts" / "python.exe", base / "python" / "python.exe", base / "venv" / "bin" / "python"):
+        if p.exists():
+            return p
+    return None
+
+
+def tiene_paquete(py, paquete):
+    if py is None:
+        return True   # no se puede comprobar: no se molesta
+    return subprocess.run([str(py), "-c", "import " + paquete], capture_output=True).returncode == 0
+
+
+def pip_install(base, py, args):
+    """Instala con el pip del servidor (o con uv, que es lo que usa AI Diffusion)."""
+    uv = base / "uv" / "uv.exe"
+    ordenes = [[str(py), "-m", "pip", "install"] + args]
+    if uv.exists():
+        ordenes.append([str(uv), "pip", "install", "--python", str(py)] + args)
+    for orden in ordenes:
+        if subprocess.run(orden).returncode == 0:
+            return True
+    return False
+
+
+def comprobar_servidor(probar):
+    """Todo lo que usa el plugin en el servidor de AI Diffusion: lo que falta y se puede instalar, se ofrece
+    (preguntando antes de descargar nada); lo que instala AI Diffusion, se explica cómo conseguirlo."""
     say("")
-    base = nucleo.config_ai()[0]
-    if not os.path.isdir(base):
-        say("Servidor: no encuentro el servidor local de AI Diffusion.",
-            "Server: the local AI Diffusion server was not found.")
+    base = Path(nucleo.config_ai()[0] or "")
+    comfy = base / "ComfyUI" if (base / "ComfyUI" / "custom_nodes").exists() else base
+    if not (comfy / "custom_nodes").exists():
+        say("Servidor: no encuentro el servidor local de AI Diffusion; no puedo comprobar ni instalar lo que usa.",
+            "Server: the local AI Diffusion server was not found; can't check or install what it uses.")
         say("  El panel necesita Krita AI Diffusion con su servidor (o un ComfyUI con Advanced LivePortrait).",
             "  The panel needs Krita AI Diffusion with its server (or a ComfyUI with Advanced LivePortrait).")
         return
     say(f"Servidor: {base}", f"Server: {base}")
+    nodos = comfy / "custom_nodes"
+    py = python_servidor(base)
+    cambiado = False
+
+    # 1) Advanced LivePortrait: imprescindible (gestos)
     if nucleo.nodo_en_disco():
-        say("  Advanced LivePortrait (nodo Expression Editor): instalado.",
-            "  Advanced LivePortrait (Expression Editor node): installed.")
+        say("  ✓ Advanced LivePortrait (gestos): instalado.", "  ✓ Advanced LivePortrait (gestures): installed.")
     else:
-        say(f"  AVISO: no encuentro Advanced LivePortrait. Instálalo con ComfyUI Manager o desde\n"
-            f"  {nucleo.REPO_NODO}",
-            f"  WARNING: Advanced LivePortrait not found. Install it with ComfyUI Manager or from\n"
-            f"  {nucleo.REPO_NODO}")
+        say("  ✗ Advanced LivePortrait (gestos): NO está. Sin él el panel no funciona.",
+            "  ✗ Advanced LivePortrait (gestures): MISSING. The panel doesn't work without it.")
+        if not probar and preguntar("    ¿Lo descargo de GitHub y lo instalo ahora?", "    Download it from GitHub and install it now?"):
+            import zipfile
+            zip_ = nodos / "_liveportrait.zip"
+            try:
+                descargar(URL_LIVEPORTRAIT, zip_)
+                with zipfile.ZipFile(zip_) as z:
+                    raiz = z.namelist()[0].split("/")[0]
+                    z.extractall(nodos)
+                (nodos / raiz).rename(nodos / "comfyui-advancedliveportrait")
+                zip_.unlink()
+                req = nodos / "comfyui-advancedliveportrait" / "requirements.txt"
+                if py is not None and req.exists():
+                    pip_install(base, py, ["-r", str(req)])
+                say("    Instalado. Sus modelos se descargan solos la primera vez que generes un gesto.",
+                    "    Installed. Its models download by themselves the first time you generate a gesture.")
+                cambiado = True
+            except Exception as e:
+                say(f"    No se pudo: {e}\n    Instálalo con ComfyUI Manager o desde {nucleo.REPO_NODO}",
+                    f"    Failed: {e}\n    Install it with ComfyUI Manager or from {nucleo.REPO_NODO}")
+        else:
+            say(f"    Instálalo con ComfyUI Manager o desde {nucleo.REPO_NODO}",
+                f"    Install it with ComfyUI Manager or from {nucleo.REPO_NODO}")
+
+    # 2) Paquete ultralytics (lo usan LivePortrait y el detector de caras)
+    if not tiene_paquete(py, "ultralytics"):
+        say("  ✗ Paquete de Python «ultralytics» (detectar caras): falta en el servidor.",
+            "  ✗ Python package «ultralytics» (face detection): missing on the server.")
+        if not probar and preguntar("    ¿Lo instalo ahora con pip?", "    Install it now with pip?"):
+            if pip_install(base, py, ["ultralytics"]):
+                say("    Instalado.", "    Installed.")
+                cambiado = True
+    else:
+        say("  ✓ Paquete «ultralytics»: instalado.", "  ✓ Package «ultralytics»: installed.")
+
+    # 3) Detector de caras (YOLO): opcional, para «Aplicar base» con selecciones grandes
+    destino = nodos / NODO_CARAS
+    modelo = comfy / "models" / "ultralytics" / "face_yolov8n.pt"
+    if destino.exists() and modelo.exists():
+        say("  ✓ Detector de caras (YOLO): instalado.", "  ✓ Face detector (YOLO): installed.")
+    else:
+        say("  · Detector de caras (YOLO): no está. Es opcional: hace que «Aplicar base» funcione con selecciones\n"
+            "    grandes (cuerpo entero); sin él, selecciona ajustado a la cara.",
+            "  · Face detector (YOLO): not installed. Optional: lets «Apply base» work with large selections\n"
+            "    (whole body); without it, select tight to the face.")
+        if not probar and preguntar("    ¿Lo instalo ahora? (descarga el modelo face_yolov8n.pt, unos 6 MB)",
+                                    "    Install it now? (downloads the face_yolov8n.pt model, about 6 MB)"):
+            try:
+                if not modelo.exists():
+                    modelo.parent.mkdir(parents=True, exist_ok=True)
+                    descargar(URL_YOLO, modelo)
+                if not destino.exists():
+                    shutil.copytree(HERE / "nodo_comfyui" / NODO_CARAS, destino, ignore=shutil.ignore_patterns("__pycache__"))
+                say("    Instalado.", "    Installed.")
+                cambiado = True
+            except Exception as e:
+                say(f"    No se pudo: {e}", f"    Failed: {e}")
+
+    # 4) Retoque con IA: modelos y FaceID los instala AI Diffusion (no se tocan aquí)
+    modelos = [base / "models", comfy / "models"]
+    def hay(sub, filtro):
+        return any(f for m in modelos if (m / sub).exists() for f in os.listdir(m / sub) if filtro(f.lower()))
+    if hay("checkpoints", lambda f: f.endswith((".safetensors", ".ckpt"))):
+        say("  ✓ Modelos de imagen (retoque con IA, Base): instalados.", "  ✓ Image models (AI retouch, Base): installed.")
+    else:
+        say("  · Modelos de imagen: no hay. Solo hacen falta para la IA (retoque, Base, Aplicar base).\n"
+            "    Se instalan desde Krita AI Diffusion > Configurar > Conexión.",
+            "  · Image models: none. Only needed for AI (retouch, Base, Apply base).\n"
+            "    Install them from Krita AI Diffusion > Configure > Connection.")
+    faceid = hay("ipadapter", lambda f: "faceid" in f)
+    insight = any((m / "insightface" / "models" / "buffalo_l").exists() for m in modelos)
+    if faceid and insight:
+        say("  ✓ FaceID (mantener la misma cara con IA): instalado.", "  ✓ FaceID (keep the same face with AI): installed.")
+    else:
+        say("  · FaceID (mantener la misma cara con IA): no está. Es opcional; se instala desde Krita AI Diffusion >\n"
+            "    Configurar > Conexión > paquete «Face».",
+            "  · FaceID (keep the same face with AI): not installed. Optional; install it from Krita AI Diffusion >\n"
+            "    Configure > Connection > «Face» package.")
+
+    # 5) Galería de referencias: opcional
     if nucleo.galeria_instalada():
-        say("  Galería de referencias: instalada (las expresiones se pueden guardar en su galería activa).",
-            "  Reference Gallery: installed (expressions can be saved to its active gallery).")
+        say("  ✓ Galería de referencias: instalada.", "  ✓ Reference Gallery: installed.")
     else:
-        say(f"  Galería de referencias: no instalada. Es opcional; sin ella se guarda en una carpeta propia.\n"
-            f"  {nucleo.REPO_GALERIA}",
-            f"  Reference Gallery: not installed. It is optional; without it, images go to your own folder.\n"
-            f"  {nucleo.REPO_GALERIA}")
+        say(f"  · Galería de referencias: no está. Opcional; sin ella se guarda en una carpeta propia.\n"
+            f"    {nucleo.REPO_GALERIA}",
+            f"  · Reference Gallery: not installed. Optional; without it, images go to your own folder.\n"
+            f"    {nucleo.REPO_GALERIA}")
+    if cambiado:
+        say("  Reinicia el servidor de AI Diffusion (o Krita) para que use lo nuevo.",
+            "  Restart the AI Diffusion server (or Krita) so it uses the new parts.")
 
 
 def main():
@@ -196,7 +331,7 @@ def main():
                 say(f"Idiomas añadidos por ti: conservados ({nombres}).", f"Languages you added: kept ({nombres}).")
         say(f"Plugin instalado en {destino}", f"Plugin installed in {destino}")
     activar(kritarc, True, args.probar)
-    informe_servidor()
+    comprobar_servidor(args.probar)
     if not args.probar:
         say("")
         say("Listo. Abre Krita: el panel 'Expresiones' sale a la derecha (si no, Preferencias > Paneles > Expresiones).",

@@ -26,8 +26,10 @@ Un plugin no oficial para Krita que añade el panel **🙂 Expresiones**: cambia
 ## 🧰 Requisitos
 
 - 🖌️ Krita 5.2+ con [Krita AI Diffusion](https://github.com/Acly/krita-ai-diffusion) y su servidor local (o un ComfyUI propio configurado en AI Diffusion).
-- 🧠 El nodo [Advanced LivePortrait](https://github.com/PowerHouseMan/ComfyUI-AdvancedLivePortrait) en ese servidor (se instala con ComfyUI Manager). La primera vez descarga sus modelos.
-- 🤖 Solo para el retoque con IA, «Base» y «Aplicar base»: un modelo de Stable Diffusion en Krita AI (SD 1.5 o SDXL) y, para mantener la cara, IP-Adapter FaceID con insightface.
+- 🧠 El nodo [Advanced LivePortrait](https://github.com/PowerHouseMan/ComfyUI-AdvancedLivePortrait) en ese servidor (si falta, el instalador ofrece instalarlo). La primera vez descarga sus modelos.
+- 🤖 Solo para el retoque con IA, «Base» y «Aplicar base»: un modelo de Stable Diffusion en Krita AI (SD 1.5 o SDXL) y, para mantener la cara, IP-Adapter FaceID con insightface (paquete «Face» de Krita AI).
+- 🎯 *Opcional:* un detector de caras YOLO, para que «Aplicar base» funcione con selecciones grandes (cuerpo entero). El instalador ofrece instalarlo (`face_yolov8n.pt`, unos 6 MB); es el mismo nodo que el del plugin de refinar caras.
+- ✅ El instalador comprueba todo esto y dice lo que falta; nunca descarga nada sin preguntar.
 - 🗂️ Opcional: [Galería de referencias](https://github.com/Abuelitovip/krita-reference-gallery) para guardar directamente en tus galerías. Sin ella, el panel usa su propia carpeta.
 
 ## 📦 Instalación

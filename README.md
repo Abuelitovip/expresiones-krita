@@ -26,8 +26,10 @@ An unofficial Krita plugin that adds an **🙂 Expressions** panel: change the m
 ## 🧰 Requirements
 
 - 🖌️ Krita 5.2+ with [Krita AI Diffusion](https://github.com/Acly/krita-ai-diffusion) and its local server (or your own ComfyUI set up in AI Diffusion).
-- 🧠 The [Advanced LivePortrait](https://github.com/PowerHouseMan/ComfyUI-AdvancedLivePortrait) node on that server (install it with ComfyUI Manager). It downloads its models the first time.
-- 🤖 Only for AI retouch, Base and Apply base: a Stable Diffusion model in Krita AI (SD 1.5 or SDXL) and, to keep the face, IP-Adapter FaceID with insightface.
+- 🧠 The [Advanced LivePortrait](https://github.com/PowerHouseMan/ComfyUI-AdvancedLivePortrait) node on that server (the installer offers to install it if missing). It downloads its models the first time.
+- 🤖 Only for AI retouch, Base and Apply base: a Stable Diffusion model in Krita AI (SD 1.5 or SDXL) and, to keep the face, IP-Adapter FaceID with insightface (Krita AI's «Face» package).
+- 🎯 *Optional:* a YOLO face detector, so «Apply base» works with large selections (whole body). The installer offers to install it (`face_yolov8n.pt`, about 6 MB); it's the same node as the face-refiner plugin.
+- ✅ The installer checks all of this and says what's missing; it never downloads anything without asking.
 - 🗂️ Optional: [Reference Gallery](https://github.com/Abuelitovip/krita-reference-gallery) to save straight into your galleries. Without it, the panel uses its own folder.
 
 ## 📦 Installation
