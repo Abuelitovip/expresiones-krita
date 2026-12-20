@@ -234,7 +234,7 @@ class Trabajo(QThread):
                       (caja.center().y() + caja.height() * 0.12 - zona.y()) / (zona.height() / 2.0) - 1.0)
             escala = (caja.width() / float(zona.width()), caja.height() * 1.2 / float(zona.height()))
             f = max(escala)
-            ovalo = (0.8, 1.1)
+            ovalo = (0.75, 1.05)   # la cara entera, sin coger más de fuera; la transición la hace el refinado
         recorte = completo.copy(zona)
         w, h = recorte.width(), recorte.height()
         m = margen_de(recorte, self.margen / float(max(completo.width(), completo.height())))
@@ -308,7 +308,7 @@ class Trabajo(QThread):
         p.drawImage(ox, oy, capa)
         p.end()
         cw, ch = trabajo.width(), trabajo.height()
-        masc = mascara_seleccion(cw, ch, ox, oy, w, h, forma)
+        masc = mascara_seleccion(cw, ch, ox, oy, w, h, forma, APLICAR_CRECER)
         est = nucleo.ajustes_estilo(self.retoque.get("estilo_ia", ""), rec["modelos"])
         if est is None:
             self.fallo.emit("error", t("err_no_style", name=self.retoque.get("estilo_ia", "")))
@@ -496,11 +496,12 @@ def zona_de_cara(caja, w, h, proporcion=1.0, dentro=True):
     return QRect(x, y, zw, zh)
 
 
-def mascara_seleccion(cw, ch, ox, oy, w, h, forma=None):
-    """Máscara de la selección dentro del contexto, como la usa Krita AI: ampliada y difuminada según sus ajustes."""
+def mascara_seleccion(cw, ch, ox, oy, w, h, forma=None, extra=0):
+    """Máscara de la selección dentro del contexto, como la usa Krita AI: ampliada y difuminada según sus ajustes
+    (y «extra» % más)."""
     s = nucleo.seleccion_krita()
     lado = max(w, h)
-    crecer = int(round(lado * s["crecer"] / 100.0))
+    crecer = int(round(lado * (s["crecer"] + extra) / 100.0))
     difuminar = max(int(s["transicion"]), int(round(lado * s["difuminar"] / 100.0)))
     masc = QImage(cw, ch, QImage.Format_ARGB32_Premultiplied)
     masc.fill(Qt.transparent)
@@ -517,7 +518,8 @@ def mascara_seleccion(cw, ch, ox, oy, w, h, forma=None):
     return peq.scaled(cw, ch, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
 
 
-APLICAR_OVALO = (0.55, 0.85)
+APLICAR_OVALO = (0.55, 0.85)   # lo que se pega de la base (sin cara detectada)
+APLICAR_CRECER = 12   # % que el refinado de «Aplicar base» se sale de la selección, para fundir mejor el borde
 # Lo que el modelo tiende a inventar en caras de anime al refinar sin texto
 APLICAR_NEGATIVO = "face paint, facial marks, facial tattoo, scars, lines on face, stripes on face, war paint"
 
@@ -1263,7 +1265,7 @@ class PanelExpresiones(DockWidget):
         x, y = self.origen_pos
         w, h = self.origen.width(), self.origen.height()
         lado = max(w, h)
-        m = int(round(lado * (s["crecer"] + s["margen"]) / 100.0)) + max(int(s["transicion"]),
+        m = int(round(lado * (s["crecer"] + APLICAR_CRECER + s["margen"]) / 100.0)) + max(int(s["transicion"]),
                                                                        int(round(lado * s["difuminar"] / 100.0)))
         x0, y0 = max(0, x - m), max(0, y - m)
         x1, y1 = min(doc.width(), x + w + m), min(doc.height(), y + h + m)
