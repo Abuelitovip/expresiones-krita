@@ -210,12 +210,17 @@ class Trabajo(QThread):
         completo = self.base.convertToFormat(QImage.Format_RGB32)
         zona = QRect(0, 0, completo.width(), completo.height())
         caja = self._caja_cara(comfy, completo)
-        ovalo = APLICAR_OVALO
+        ovalo, centro, escala = APLICAR_OVALO, (0.0, 0.0), (1.0, 1.0)
+        f = 1.0
         if caja is not None:
             zona = zona_de_cara(caja, completo.width(), completo.height())
-            # De la base solo la cara (no su pelo ni su fondo): el óvalo llega hasta el borde de la cara
-            f = max(caja.width(), caja.height()) / float(max(zona.width(), zona.height()))
-            ovalo = (min(APLICAR_OVALO[0], 0.8 * f), min(APLICAR_OVALO[1], 1.15 * f))
+            # De la base solo la cara (no su pelo ni su fondo): un óvalo centrado en la cara y de su forma,
+            # que llega hasta su borde (centrado en la zona, la boca y la barbilla quedaban a medio mezclar)
+            centro = ((caja.center().x() - zona.x()) / (zona.width() / 2.0) - 1.0,
+                      (caja.center().y() - zona.y()) / (zona.height() / 2.0) - 1.0)
+            escala = (caja.width() / float(zona.width()), caja.height() / float(zona.height()))
+            f = max(escala)
+            ovalo = (0.8, 1.15)
         recorte = completo.copy(zona)
         w, h = recorte.width(), recorte.height()
         m = margen_de(recorte, self.margen / float(max(completo.width(), completo.height())))
@@ -223,8 +228,25 @@ class Trabajo(QThread):
         caja_b = self._caja_cara(comfy, self.cara_base)
         fuente_b = self.cara_base
         if caja_b is not None:
-            zb = zona_de_cara(caja_b, self.cara_base.width(), self.cara_base.height(), w / float(h))
-            fuente_b = self.cara_base.copy(zb)
+            # Sin recortar a la imagen: si la base es un primer plano, se amplía con margen para que su cara
+            # quede del mismo tamaño que la del recorte (si no, se estira y sale enorme y emborronada).
+            if caja is not None:
+                # mismo encuadre que la zona del recorte (aunque esa se haya pegado al borde): misma escala y
+                # la cara en el mismo sitio, para que las dos caras coincidan
+                k = max(caja_b.width(), caja_b.height()) / float(max(caja.width(), caja.height()))
+                zb = QRect(int(caja_b.center().x() - (caja.center().x() - zona.x()) * k),
+                           int(caja_b.center().y() - (caja.center().y() - zona.y()) * k),
+                           int(zona.width() * k), int(zona.height() * k))
+            else:
+                zb = zona_de_cara(caja_b, 10 ** 6, 10 ** 6, w / float(h), dentro=False)
+            fuente_b = ampliar_bordes(self.cara_base.convertToFormat(QImage.Format_RGB32), zb)
+            # El óvalo no pasa de donde la base tiene imagen de verdad (lo ampliado no sirve)
+            bw, bh = self.cara_base.width(), self.cara_base.height()
+            fx = min(-zb.x() + bw - zb.width() / 2.0, zb.width() / 2.0 + zb.x()) / (zb.width() / 2.0)
+            fy = min(-zb.y() + bh - zb.height() / 2.0, zb.height() / 2.0 + zb.y()) / (zb.height() / 2.0)
+            limite = max(0.15, min(fx, fy)) / f   # en las unidades del óvalo
+            if limite < ovalo[1]:
+                ovalo = (min(ovalo[0], limite * 0.7), limite)
         base = cubrir(fuente_b, w, h)
         def subir(im):
             png = png_de(im)
@@ -242,7 +264,8 @@ class Trabajo(QThread):
         cara = igualar_color(cara, recorte, w, h)   # con el tono de piel del recorte (cuello, alrededor)
         # Solo la cara (un óvalo en el centro) es de la base: el pelo y lo que rodea al recorte se conservan,
         # y el paso entre las dos es un degradado ancho para que no se note el corte.
-        img = mezclar(recorte, cara, mascara_ovalo(w, h, lambda r: 1 - suave(ovalo[0], ovalo[1], r)))
+        img = mezclar(recorte, cara, mascara_ovalo(w, h, lambda r: 1 - suave(ovalo[0], ovalo[1], r),
+                                                   centro=centro, escala=escala))
         if rec is None:
             todo = QImage(completo)
             p = QPainter(todo)
@@ -418,15 +441,42 @@ def caja_mayor(mapa):
     return mejor
 
 
+def ampliar_bordes(img, zona):
+    """La parte «zona» de la imagen; lo que se sale se rellena alargando sus bordes (no blanco)."""
+    w, h = img.width(), img.height()
+    res = QImage(zona.width(), zona.height(), QImage.Format_RGB32)
+    p = QPainter(res)
+    ox, oy = -zona.x(), -zona.y()
+    izq, arr = max(0, ox), max(0, oy)
+    der, aba = max(0, zona.width() - (ox + w)), max(0, zona.height() - (oy + h))
+    def tira(origen, destino):
+        if destino.width() > 0 and destino.height() > 0:
+            p.drawImage(destino, img, origen)
+    tira(QRect(0, 0, 1, h), QRect(0, oy, izq, h))                                  # izquierda
+    tira(QRect(w - 1, 0, 1, h), QRect(ox + w, oy, der, h))                         # derecha
+    tira(QRect(0, 0, w, 1), QRect(ox, 0, w, arr))                                  # arriba
+    tira(QRect(0, h - 1, w, 1), QRect(ox, oy + h, w, aba))                         # abajo
+    tira(QRect(0, 0, 1, 1), QRect(0, 0, izq, arr))                                 # esquinas
+    tira(QRect(w - 1, 0, 1, 1), QRect(ox + w, 0, der, arr))
+    tira(QRect(0, h - 1, 1, 1), QRect(0, oy + h, izq, aba))
+    tira(QRect(w - 1, h - 1, 1, 1), QRect(ox + w, oy + h, der, aba))
+    p.drawImage(ox, oy, img)
+    p.end()
+    return res
+
+
 ZONA_CARA = 2.2   # lado de la zona de trabajo respecto al de la caja de la cara (cabe el pelo de alrededor)
 
 
-def zona_de_cara(caja, w, h, proporcion=1.0):
-    """Zona alrededor de la cara (centrada, algo hacia arriba por el pelo), metida dentro de la imagen."""
+def zona_de_cara(caja, w, h, proporcion=1.0, dentro=True):
+    """Zona alrededor de la cara (centrada, algo hacia arriba por el pelo), metida dentro de la imagen
+    (o, con «dentro=False», del tamaño justo aunque se salga)."""
     lado = max(caja.width(), caja.height()) * ZONA_CARA
     zw = int(min(w, lado * max(1.0, proporcion)))
     zh = int(min(h, lado / min(1.0, proporcion)))
     cx, cy = caja.center().x(), caja.center().y() - caja.height() * 0.1
+    if not dentro:
+        return QRect(int(cx - zw / 2.0), int(cy - zh / 2.0), zw, zh)
     x = int(min(max(0, cx - zw / 2.0), w - zw))
     y = int(min(max(0, cy - zh / 2.0), h - zh))
     return QRect(x, y, zw, zh)
@@ -497,14 +547,15 @@ def igualar_color(img, ref, w, h):
     return nueva.copy()   # «Aplicar base»: la base entera hasta 0.55 del óvalo y se funde hasta 0.85
 
 
-def mascara_ovalo(w, h, forma, n=64):
-    """Como «mascara», pero según la distancia al centro en un óvalo del tamaño del recorte (0 centro, 1 borde)."""
+def mascara_ovalo(w, h, forma, n=64, centro=(0.0, 0.0), escala=(1.0, 1.0)):
+    """Como «mascara», pero según la distancia al centro en un óvalo del tamaño del recorte (0 centro, 1 borde).
+    «centro» (−1…1) y «escala» mueven y encogen el óvalo (p. ej. al de la caja de la cara)."""
     cw, ch = (n, max(8, n * h // max(1, w))) if w >= h else (max(8, n * w // max(1, h)), n)
     peq = QImage(cw, ch, QImage.Format_ARGB32)
     for y in range(ch):
-        dy = (y + 0.5 - ch / 2.0) / (ch / 2.0)
+        dy = ((y + 0.5 - ch / 2.0) / (ch / 2.0) - centro[1]) / escala[1]
         for x in range(cw):
-            dx = (x + 0.5 - cw / 2.0) / (cw / 2.0)
+            dx = ((x + 0.5 - cw / 2.0) / (cw / 2.0) - centro[0]) / escala[0]
             a = int(round(255 * min(1.0, max(0.0, forma((dx * dx + dy * dy) ** 0.5)))))
             peq.setPixel(x, y, (a << 24) | 0xFFFFFF)
     return peq.scaled(w, h, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
