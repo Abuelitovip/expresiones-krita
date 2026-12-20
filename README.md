@@ -34,6 +34,14 @@ An unofficial Krita plugin that adds an **🙂 Expressions** panel: change the m
 
 To remove it: close Krita and double-click `DESINSTALAR.bat` ("uninstall"). Your saved images are not deleted.
 
+## 🧩 ComfyUI workflow (without the plugin)
+
+The [comfyui/cambia_gestos_cara.json](comfyui/cambia_gestos_cara.json) workflow does the same basic job by hand, so you can see how it works, use it without the plugin or change it for your own tests.
+
+- **In Krita AI Diffusion:** open the *Custom workflow* mode, choose *Import from file…* and pick the JSON. It changes the face inside your selection, and the controls (head, eyes, gaze, brows, mouth) appear as sliders.
+- **In ComfyUI:** drag the JSON onto the window to see and edit the nodes. It uses the Krita nodes (`ETN_*`), so to run it outside Krita, replace the canvas and output nodes with *Load Image* and *Preview Image*.
+- **Nodes needed:** [ComfyUI-AdvancedLivePortrait](https://github.com/PowerHouseMan/ComfyUI-AdvancedLivePortrait) and [comfyui-inpaint-nodes](https://github.com/Acly/comfyui-inpaint-nodes); the Krita AI Diffusion server already includes the second one.
+
 ## 🌐 Languages
 
 Copy `plugin/expresiones/idiomas/en.json`, rename it with your language code (`fr.json`…) and translate only the text on the right. Anything missing falls back to English.

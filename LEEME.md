@@ -34,6 +34,14 @@ Un plugin no oficial para Krita que añade el panel **🙂 Expresiones**: cambia
 
 Para quitarlo: cierra Krita y doble clic en `DESINSTALAR.bat`. No borra las imágenes que hayas guardado.
 
+## 🧩 Plantilla de ComfyUI (sin el plugin)
+
+La plantilla [comfyui/cambia_gestos_cara.json](comfyui/cambia_gestos_cara.json) hace lo básico a mano, para ver cómo funciona, usarlo sin el plugin o retocarlo a tu gusto para pruebas.
+
+- **En Krita AI Diffusion:** abre el modo *Flujo personalizado*, elige *Importar desde archivo…* y selecciona el JSON. Cambia la cara de tu selección y los controles (cabeza, ojos, mirada, cejas, boca) salen como deslizadores.
+- **En ComfyUI:** arrastra el JSON a la ventana para ver y cambiar los nodos. Usa los nodos de Krita (`ETN_*`); para usarla fuera de Krita, cambia los de lienzo y salida por *Load Image* y *Preview Image*.
+- **Nodos necesarios:** [ComfyUI-AdvancedLivePortrait](https://github.com/PowerHouseMan/ComfyUI-AdvancedLivePortrait) y [comfyui-inpaint-nodes](https://github.com/Acly/comfyui-inpaint-nodes); el servidor de Krita AI Diffusion ya trae el segundo.
+
 ## 🌐 Idiomas
 
 Copia `plugin/expresiones/idiomas/en.json`, renómbralo con el código de tu idioma (`fr.json`…) y traduce solo el texto de la derecha. Lo que falte sale en inglés.
