@@ -1637,7 +1637,7 @@ class DialogoBases(QDialog):
         self.lista = QListWidget()
         self.lista.setViewMode(QListWidget.IconMode)
         self.lista.setIconSize(QSize(96, 96))
-        self.lista.setGridSize(QSize(124, 134))
+        self.lista.setGridSize(QSize(124, 124))
         self.lista.setResizeMode(QListWidget.Adjust)
         self.lista.setMovement(QListWidget.Static)
         self.lista.setWordWrap(True)
@@ -1647,10 +1647,13 @@ class DialogoBases(QDialog):
             img = QImage(ruta)
             if img.isNull():
                 continue
+            archivo = os.path.splitext(os.path.basename(ruta))[0]
+            numero = archivo.rsplit("_", 1)[-1].lstrip("0") if archivo.rsplit("_", 1)[-1].isdigit() else ""
+            etiqueta = ("%s %s" % (nombre or t("bases_no_char"), numero)).strip()   # corto: «Maria 2»
             item = QListWidgetItem(QIcon(QPixmap.fromImage(img.scaled(96, 96, Qt.KeepAspectRatio, Qt.SmoothTransformation))),
-                                   "%s\n%s" % (nombre or t("bases_no_char"), os.path.splitext(os.path.basename(ruta))[0]))
+                                   etiqueta)
             item.setData(Qt.UserRole, ruta)
-            item.setToolTip(ruta)
+            item.setToolTip("%s\n%s" % (archivo, ruta))
             self.lista.addItem(item)
             # marcada: la última del personaje escrito; si no, la última que se usó
             if elegida is None and personaje and nombre.lower() == personaje.lower():
