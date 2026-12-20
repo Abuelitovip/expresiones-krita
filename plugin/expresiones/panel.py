@@ -1081,29 +1081,28 @@ class PanelExpresiones(DockWidget):
         return (lienzo, x - x0, y - y0, self.origen)
 
     def _base_aplicada(self, img):
-        """La variante elegida de «Aplicar base»: se pone como capa y pasa a ser la cara de trabajo,
-        como si se hubiera tomado del lienzo (los gestos siguientes parten de ella)."""
+        """La variante elegida de «Aplicar base»: se pone como capa y después se toma otra vez del lienzo,
+        igual que al pulsar «Tomar del lienzo» (los gestos siguientes parten de lo que ya hay pintado)."""
         ctx = getattr(self, "ctx_aplicar", None)
+        pos = self.origen_pos
         if ctx is not None and ctx[0].size() == img.size():   # la capa cubre el contexto, solo con lo generado
-            lienzo, x0, y0 = ctx
-            self.origen_pos = (x0, y0)
-            cara = QImage(lienzo)
-            p = QPainter(cara)
-            p.drawImage(0, 0, img)
-            p.end()
-        else:
-            cara = img.convertToFormat(QImage.Format_RGB32)
+            self.origen_pos = (ctx[1], ctx[2])
         self.resultado = img
         self.aplicar_capa()
-        self.origen = cara                      # la cara de trabajo: el lienzo con lo generado encima
+        self.origen_pos = pos
         self.resultado = None
         v = dict(nucleo.NEUTRO)                 # el gesto ya está en la cara: los controles vuelven a neutro
         v.update({k: self.valores[k] for k in nucleo.AJUSTES})
         self.poner_valores(v)
         self.gesto = ("", "")
-        self._actualizar_origen()
-        self._actualizar_botones()
-        self._avisar(t("st_apply_done"), temporal=False)
+
+        def retomar():
+            doc = self._documento_destino()
+            if doc is not None:
+                doc.waitForDone()
+            self.tomar()
+            self._avisar(t("st_apply_done"), temporal=False)
+        QTimer.singleShot(300, retomar)       # deja que Krita pinte la capa nueva antes de leer el lienzo
 
     def _base_lista(self, img):
         self.resultado = img
