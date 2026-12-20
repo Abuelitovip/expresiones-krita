@@ -465,6 +465,16 @@ def estilos_krita():
     return estilos
 
 
+NODO_CARAS = "KritaFaceBoxes"   # detector de caras (YOLO) del servidor, si está instalado
+
+
+def flujo_cajas_caras(imagen, confianza=0.35):
+    """Imagen negra con un rectángulo blanco por cada cara encontrada."""
+    return {"1": {"class_type": "LoadImage", "inputs": {"image": imagen}},
+            "2": {"class_type": NODO_CARAS, "inputs": {"image": ["1", 0], "confidence": confianza}},
+            "3": {"class_type": "PreviewImage", "inputs": {"images": ["2", 0]}}}
+
+
 def seleccion_krita():
     """Cómo trata Krita AI la selección al generar (en %, como en sus ajustes): ampliar, difuminar, margen de
     contexto alrededor y transición mínima en píxeles."""
