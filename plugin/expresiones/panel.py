@@ -1205,6 +1205,7 @@ class PanelExpresiones(DockWidget):
 
     def _lanzar(self, modo, tareas, cara_base=None, fuente=None, contexto=None):
         self.modo, self.tareas = modo, tareas
+        self.ultimo_lanzar = (modo, tareas, cara_base, fuente, contexto)
         fuente = fuente if fuente is not None else self.origen
         margen = margen_de(fuente, self.valores.get("margen", nucleo.MARGEN))
         retoque = None
@@ -1291,22 +1292,45 @@ class PanelExpresiones(DockWidget):
         if self.modo == "miniaturas":
             self.modo = ""
             self._avisar(t("st_thumbs_done"))
-        if self.modo == "aplicar":
-            self.modo = ""
+        if self.modo in ("aplicar", "base"):
+            modo, self.modo = self.modo, ""
             variantes, self.variantes = self.variantes, []
-            if variantes:
-                elegida = variantes[0] if len(variantes) == 1 else \
-                    DialogoVariantes(self, variantes, t("apply_pick"), t("apply_pick_tip")).elegir()
-                if elegida is not None:
-                    self._base_aplicada(elegida)
-                else:
-                    self._avisar(t("st_cancelled"))
-        if self.modo == "base":
-            self.modo = ""
-            variantes, self.variantes = self.variantes, []
-            if variantes:
-                elegida = variantes[0] if len(variantes) == 1 else DialogoVariantes(self, variantes).elegir()
-                if elegida is not None:
+            if variantes and getattr(self, "eleccion", None) is not None:   # «Recalcular»: nuevas en la ventana abierta
+                self.eleccion_trabajo = trabajo
+                self.eleccion.poner(variantes)
+            elif variantes:
+                self._elegir_variante(modo, variantes, trabajo)
+        self._actualizar_botones()
+        if self.pendiente:
+            self.pendiente = False
+            self.generar()
+
+    def _elegir_variante(self, modo, variantes, trabajo):
+        """Ventana con las variantes: al pulsar una se ve puesta en el lienzo (capa de vista previa) sin aplicarla;
+        «Aplicar» la deja, «Recalcular» genera otras y «Cancelar» lo deja todo como estaba."""
+        self.eleccion_trabajo = trabajo
+        titulo, consejo = (t("apply_pick"), t("apply_pick_tip")) if modo == "aplicar" else (t("base_pick"), t("base_pick_tip"))
+        self.eleccion = DialogoVariantes(self, variantes, titulo, consejo, al_ver=self._vista_previa,
+                                         al_recalcular=self._recalcular)
+        try:
+            elegida = self.eleccion.elegir()
+            variantes = self.eleccion.imagenes
+        finally:
+            self.eleccion = None
+            self._quitar_previa()
+            if self.trabajo is not None and self.modo in ("aplicar", "base"):   # se cerró a mitad de recalcular
+                self.trabajo.alto = True
+        trabajo = self.eleccion_trabajo
+        if elegida is None:
+            self.vista.poner(self.origen, None)
+            self._avisar(t("st_cancelled"))
+            return
+        if modo == "aplicar":
+            self._base_aplicada(elegida)
+            return
+        if True:
+            if True:
+                if True:   # (Base)
                     # Semilla y ajustes con los que salió, para poder repetirla (van dentro del PNG de la base)
                     datos = dict(getattr(trabajo, "datos_base", {}))
                     if datos:
@@ -1315,12 +1339,60 @@ class PanelExpresiones(DockWidget):
                         self.datos_base = datos
                         guardar_ajuste("semilla_ia", datos["semilla"])
                     self._base_lista(elegida)
-                else:
-                    self._avisar(t("st_cancelled"))
-        self._actualizar_botones()
-        if self.pendiente:
-            self.pendiente = False
-            self.generar()
+
+    def _recalcular(self):
+        """Vuelve a generar las variantes con lo mismo de antes (otra semilla)."""
+        if self.trabajo is not None or getattr(self, "ultimo_lanzar", None) is None:
+            return False
+        modo, tareas, cara_base, fuente, contexto = self.ultimo_lanzar
+        self.variantes = []
+        self._lanzar(modo, tareas, cara_base=cara_base, fuente=fuente, contexto=contexto)
+        return True
+
+    def _vista_previa(self, img):
+        """Pone la variante en el lienzo, en una capa temporal, y en la vista del panel; no aplica nada."""
+        ctx = getattr(self, "ctx_aplicar", None)
+        if ctx is not None and ctx[0].size() == img.size():
+            x, y = ctx[1], ctx[2]
+            cara = QImage(ctx[0])
+            p = QPainter(cara)
+            p.drawImage(0, 0, img)
+            p.end()
+            vista = cara
+        else:
+            x, y = self.origen_pos
+            img = con_alfa_de(img, self.origen)
+            vista = img
+        if self.origen is not None:
+            self.vista.poner(self.origen, vista.scaled(self.origen.size(), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+                             if vista.size() != self.origen.size() else vista)
+        doc = self._documento_destino()
+        if doc is None or doc != self.origen_doc or doc.colorModel() != "RGBA" or doc.colorDepth() != "U8":
+            return
+        capa = getattr(self, "capa_previa", None)
+        if capa is not None and (capa.bounds().width() > img.width() or capa.bounds().height() > img.height()):
+            self._quitar_previa()
+            capa = None
+        if capa is None:
+            capa = doc.createNode(t("layer_preview"), "paintlayer")
+            activa = doc.activeNode()
+            padre = activa.parentNode() if activa is not None and activa.parentNode() is not None else doc.rootNode()
+            padre.addChildNode(capa, activa)
+            self.capa_previa = capa
+        datos = img.convertToFormat(QImage.Format_ARGB32)
+        capa.setPixelData(QByteArray(datos.constBits().asstring(datos.sizeInBytes())), x, y, datos.width(), datos.height())
+        doc.refreshProjection()
+
+    def _quitar_previa(self):
+        capa, self.capa_previa = getattr(self, "capa_previa", None), None
+        if capa is not None:
+            try:
+                capa.remove()
+                doc = self._documento_destino()
+                if doc is not None:
+                    doc.refreshProjection()
+            except RuntimeError:
+                pass
 
     # --- usar el resultado
     def _documento_destino(self):
@@ -1754,24 +1826,76 @@ class DialogoRetoque(QDialog):
 class DialogoVariantes(QDialog):
     """Las caras de «Generar base»: se pulsa la que se quiere usar."""
 
-    def __init__(self, padre, imagenes, titulo=None, consejo=None):
+    def __init__(self, padre, imagenes, titulo=None, consejo=None, al_ver=None, al_recalcular=None):
         super().__init__(padre)
         self.setWindowTitle(titulo or t("base_pick"))
         self.consejo = consejo or t("base_pick_tip")
-        self.imagenes, self.elegida = imagenes, None
+        self.al_ver, self.al_recalcular = al_ver, al_recalcular
+        self.imagenes, self.elegida, self.actual = [], None, None
         capa = QVBoxLayout(self)
-        fila = QHBoxLayout()
-        for i, img in enumerate(imagenes):
+        self.fila = QHBoxLayout()
+        capa.addLayout(self.fila)
+        self.estado = QLabel(t("pick_hint"))
+        self.estado.setEnabled(False)
+        capa.addWidget(self.estado)
+        botones = QHBoxLayout()
+        self.boton_recalcular = boton("", t("tip_recalc"), self._recalcular, "recalcular")
+        self.boton_recalcular.setVisible(al_recalcular is not None)
+        self.boton_aplicar = boton(t("btn_apply_pick"), t("tip_apply_pick"), self._aplicar, "ok")
+        cancelar = boton(t("cancel"), "", self.reject, "mal")
+        botones.addStretch(1)
+        botones.addWidget(self.boton_aplicar)
+        botones.addWidget(self.boton_recalcular)
+        botones.addWidget(cancelar)
+        capa.addLayout(botones)
+        self.poner(imagenes)
+
+    def poner(self, imagenes):
+        """Muestra estas variantes (al abrir y al recalcular) y deja vista la primera."""
+        while self.fila.count():
+            w = self.fila.takeAt(0).widget()
+            if w is not None:
+                w.hide()
+                w.setParent(None)
+                w.deleteLater()
+        self.imagenes, self.botones = list(imagenes), []
+        for i, img in enumerate(self.imagenes):
             b = QToolButton()
-            b.setIcon(QIcon(QPixmap.fromImage(img.scaled(260, 260, Qt.KeepAspectRatio, Qt.SmoothTransformation))))
-            b.setIconSize(QSize(260, 260))
+            b.setCheckable(True)
+            b.setIcon(QIcon(QPixmap.fromImage(img.scaled(220, 220, Qt.KeepAspectRatio, Qt.SmoothTransformation))))
+            b.setIconSize(QSize(220, 220))
             b.setToolTip(self.consejo)
-            b.clicked.connect(lambda _=False, i=i: self._elegir(i))
-            fila.addWidget(b)
-        capa.addLayout(fila)
-        botones = QDialogButtonBox(QDialogButtonBox.Cancel)
-        botones.rejected.connect(self.reject)
-        capa.addWidget(botones)
+            b.clicked.connect(lambda _=False, i=i: self._ver(i))
+            b.setStyleSheet("QToolButton:checked { border: 3px solid #43a047; border-radius: 4px; }")
+            self.fila.addWidget(b)
+            self.botones.append(b)
+        self.estado.setText(t("pick_hint"))
+        self.boton_recalcular.setEnabled(True)
+        if self.imagenes:
+            self._ver(0)
+        else:
+            self.boton_aplicar.setEnabled(False)
+
+    def _ver(self, i):
+        self.actual = i
+        for j, b in enumerate(self.botones):
+            b.setChecked(j == i)
+        self.boton_aplicar.setEnabled(True)
+        if self.al_ver is not None:
+            self.al_ver(self.imagenes[i])
+
+    def _recalcular(self):
+        if self.al_recalcular is not None and self.al_recalcular():
+            for b in self.botones:
+                b.setEnabled(False)
+            self.boton_aplicar.setEnabled(False)
+            self.boton_recalcular.setEnabled(False)
+            self.estado.setText(t("st_recalc"))
+
+    def _aplicar(self):
+        if self.actual is not None:
+            self.elegida = self.imagenes[self.actual]
+            self.accept()
 
     def _elegir(self, i):
         self.elegida = self.imagenes[i]
@@ -2435,6 +2559,16 @@ def icono(nombre):
         p.setPen(QPen(QColor("#7b1fa2"), 3))
         p.drawPoint(QPointF(18, 38))
         p.drawPoint(QPointF(26, 38))
+    elif nombre == "recalcular":       # azul con dos flechas en círculo
+        circulo("#1e88e5")
+        p.setPen(QPen(blanco, 6, Qt.SolidLine, Qt.RoundCap))
+        p.setBrush(Qt.NoBrush)
+        p.drawArc(QRectF(16, 16, 32, 32), 30 * 16, 150 * 16)
+        p.drawArc(QRectF(16, 16, 32, 32), 210 * 16, 150 * 16)
+        p.setPen(Qt.NoPen)
+        p.setBrush(blanco)
+        p.drawPolygon(QPolygonF([QPointF(10, 30), QPointF(22, 30), QPointF(16, 39)]))
+        p.drawPolygon(QPolygonF([QPointF(54, 34), QPointF(42, 34), QPointF(48, 25)]))
     elif nombre == "detener":
         circulo("#e53935")
         p.setPen(Qt.NoPen)
