@@ -17,7 +17,7 @@ An unofficial Krita plugin that adds an **🙂 Expressions** panel: change the m
 - 👁️ **Eye color**: lock it so the AI doesn't make one up.
 - 🤖 **AI retouch** *(optional)*: repaints only what changed with your Krita AI style, the base's seed and FaceID to keep the same face.
 - 🌟 **Base**: refines the face with your Krita AI style; you pick among the variants and it's saved (with its seed) in the 'Personajes' folder as `Name_base_01.png`.
-- 🔁 **Apply base**: pick a face from 'Personajes' (any character) or another image, and it replaces another face in the drawing, keeping that face's turn and expression; AI blends the edge with its surroundings.
+- 🔁 **Apply base**: pick a face from 'Personajes' (any character) or another image, and it replaces another face in the drawing, keeping that face's turn and expression; AI blends the edge with its surroundings. The **Face** and **Reference** buttons beside it use the base as a reference instead (like Krita AI's Face and Reference layers): less like the base, but sharp even on turned faces. You preview each variant on the canvas and can recalculate them.
 - 🧩 **Apply as layer**: adds the result in the same place the face came from.
 - 💾 **Save…** with a name and category, to the **active gallery** of [Reference Gallery](https://github.com/Abuelitovip/krita-reference-gallery), or to **your own folder** if you don't have it.
 - 🗂️ **Generate all gestures**: one image per gesture of the same face (mouths, eyes, eyebrows, your expressions, head), each in its category — material for animating characters and syncing the mouth to audio.
