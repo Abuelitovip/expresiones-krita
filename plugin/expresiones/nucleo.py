@@ -561,7 +561,7 @@ def pasos_krita(fuerza, pasos, minimos=0):
     return pasos, inicio
 
 
-def flujo_base(imagen, est, fuerza, texto, semilla=1, negativo="", variantes=3, rec=None, referencia=None):
+def flujo_base(imagen, est, fuerza, texto, semilla=1, negativo="", variantes=3, rec=None, referencia=None, guia=None):
     """Refinado de la cara como lo hace Krita AI con un estilo: sus pasos, sampler, CFG y textos, a la
     resolución del modelo, y todas las variantes en una sola tanda. FaceID usa como cara de referencia
     «referencia» (otra imagen subida) o, si no se da, la propia imagen."""
@@ -577,7 +577,19 @@ def flujo_base(imagen, est, fuerza, texto, semilla=1, negativo="", variantes=3, 
     if est["rescale"] > 0:
         f["9"] = {"class_type": "RescaleCFG", "inputs": {"model": modelo, "multiplier": est["rescale"]}}
         modelo = ["9", 0]
-    if rec and rec.get("usar_faceid", True):   # que la cara refinada siga siendo la misma persona
+    if guia == "reference" and rec and referencia:   # como la capa «Reference» de Krita AI: IP-Adapter normal
+        xl = es_sdxl(est["modelo"])
+        ipa = rec.get("ipa_xl") if xl else rec.get("ipa")
+        if ipa and rec.get("vision"):
+            f["40"] = {"class_type": "LoadImage", "inputs": {"image": referencia}}
+            f["41"] = {"class_type": "IPAdapterModelLoader", "inputs": {"ipadapter_file": ipa}}
+            f["42"] = {"class_type": "CLIPVisionLoader", "inputs": {"clip_name": rec["vision"]}}
+            f["43"] = {"class_type": "IPAdapterAdvanced",
+                       "inputs": {"model": modelo, "ipadapter": ["41", 0], "image": ["40", 0], "clip_vision": ["42", 0],
+                                  "weight": 0.8, "weight_type": "linear", "combine_embeds": "concat",
+                                  "start_at": 0.0, "end_at": 1.0, "embeds_scaling": "V only"}}
+            modelo = ["43", 0]
+    elif rec and rec.get("usar_faceid", True):   # que la cara refinada siga siendo la misma persona (capa «Face»)
         if referencia:
             f["40"] = {"class_type": "LoadImage", "inputs": {"image": referencia}}
         con_cara = _faceid(f, modelo, ["40" if referencia else "2", 0], rec, es_sdxl(est["modelo"]))
