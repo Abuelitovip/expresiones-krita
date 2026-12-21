@@ -17,7 +17,7 @@ An unofficial Krita plugin that adds an **🙂 Expressions** panel: change the m
 - 👁️ **Eye color**: lock it so the AI doesn't make one up.
 - 🤖 **AI retouch** *(optional)*: repaints only what changed with your Krita AI style, the base's seed and FaceID to keep the same face.
 - 🌟 **Base**: refines the face with your Krita AI style; you pick among the variants and it's saved (with its seed) in the 'Personajes' folder as `Name_base_01.png`.
-- 🔁 **Apply base**: pick a face from 'Personajes' (any character) or another image, and it replaces another face in the drawing, keeping that face's turn and expression; AI blends the edge with its surroundings. The **Face** and **Reference** buttons beside it use the base as a reference instead (like Krita AI's Face and Reference layers): less like the base, but sharp even on turned faces. You preview each variant on the canvas and can recalculate them.
+- 🔁 **Base: face** and **Base: style**: pick a face from 'Personajes' (any character) or another image and AI refines the selected face to have it, without pasting anything, so it works on turned faces too. *Base: face* takes only the features (like Krita AI's Face layer); *Base: style* also takes its style (like the Reference layer). You see each variant on the canvas before applying it and can recalculate them.
 - 🧩 **Apply as layer**: adds the result in the same place the face came from.
 - 💾 **Save…** with a name and category, to the **active gallery** of [Reference Gallery](https://github.com/Abuelitovip/krita-reference-gallery), or to **your own folder** if you don't have it.
 - 🗂️ **Generate all gestures**: one image per gesture of the same face (mouths, eyes, eyebrows, your expressions, head), each in its category — material for animating characters and syncing the mouth to audio.
@@ -27,8 +27,7 @@ An unofficial Krita plugin that adds an **🙂 Expressions** panel: change the m
 
 - 🖌️ Krita 5.2+ with [Krita AI Diffusion](https://github.com/Acly/krita-ai-diffusion) and its local server (or your own ComfyUI set up in AI Diffusion).
 - 🧠 The [Advanced LivePortrait](https://github.com/PowerHouseMan/ComfyUI-AdvancedLivePortrait) node on that server (the installer offers to install it if missing). It downloads its models the first time.
-- 🤖 Only for AI retouch, Base and Apply base: a Stable Diffusion model in Krita AI (SD 1.5 or SDXL) and, to keep the face, IP-Adapter FaceID with insightface (Krita AI's «Face» package).
-- 🎯 *Optional:* a YOLO face detector, so «Apply base» works with large selections (whole body). The installer offers to install it (`face_yolov8n.pt`, about 6 MB); it's the same node as the face-refiner plugin.
+- 🤖 Only for AI retouch, Base, Base: face and Base: style: a Stable Diffusion model in Krita AI (SD 1.5 or SDXL) and, to keep the face, IP-Adapter FaceID with insightface (Krita AI's «Face» package).
 - ✅ The installer checks all of this and says what's missing; it never downloads anything without asking.
 - 🗂️ Optional: [Reference Gallery](https://github.com/Abuelitovip/krita-reference-gallery) to save straight into your galleries. Without it, the panel uses its own folder.
 

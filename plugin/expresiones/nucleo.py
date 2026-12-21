@@ -293,21 +293,6 @@ def flujo_expresion(imagen, v):
     return flujo
 
 
-def flujo_aplicar_base(base, cara_base, cara_recorte, crop=CROP):
-    """«Aplicar base»: la cara base con la pose y el gesto de la cara del recorte.
-    AdvancedLivePortrait mueve la fuente según lo que cambia entre dos fotogramas de guía; con la propia
-    base como fotograma 0 y el recorte como fotograma 1, la base gira y gesticula como el recorte.
-    Devuelve dos imágenes: la segunda es la buena."""
-    return {"1": {"class_type": "LoadImage", "inputs": {"image": base}},
-            "2": {"class_type": "LoadImage", "inputs": {"image": cara_base}},
-            "4": {"class_type": "LoadImage", "inputs": {"image": cara_recorte}},
-            "5": {"class_type": "ImageBatch", "inputs": {"image1": ["2", 0], "image2": ["4", 0]}},
-            "6": {"class_type": "AdvancedLivePortrait",
-                  "inputs": {"retargeting_eyes": 0.0, "retargeting_mouth": 0.0, "crop_factor": min(3.0, max(1.5, crop)),
-                             "turn_on": True, "command": "", "src_images": ["1", 0], "driving_images": ["5", 0]}},
-            "3": {"class_type": "PreviewImage", "inputs": {"images": ["6", 0]}}}
-
-
 # ---------------------------------------------------------------- retoque con IA (Stable Diffusion local)
 # LivePortrait deforma la imagen y rellena con una red entrenada con caras reales: en dibujos deja zonas
 # emborronadas. El retoque repinta solo la zona que ha cambiado con el Stable Diffusion del servidor de
@@ -322,7 +307,7 @@ RETOQUE_TEXTO = "anime expresion, detailed"   # descripción por defecto (se pue
 RETOQUE_PASOS = 18
 BASE_FUERZA = 0.62          # «Generar base»: como tu refinado de Krita AI al 60 %
 RETOQUE_FUERZA_GESTOS = 0.35   # gestos: la base ya está refinada, solo se limpia lo que cambió
-APLICAR_FUERZA = 0.5   # «Aplicar base»: cuánto repinta la IA el borde para que encaje con lo de alrededor
+APLICAR_FUERZA = 0.5   # «Base: cara / estilo»: cuánto repinta la IA el borde para que encaje con lo de alrededor
 RETOQUE_MINIMO = 256        # como una casilla del mosaico de «Refinar caras» (512 / 2): solo se amplía lo más pequeño
 
 
@@ -463,16 +448,6 @@ def estilos_krita():
                 if d.get("checkpoints") and nombre not in estilos:
                     estilos[nombre] = dict(d, _archivo=f)
     return estilos
-
-
-NODO_CARAS = "KritaFaceBoxes"   # detector de caras (YOLO) del servidor, si está instalado
-
-
-def flujo_cajas_caras(imagen, confianza=0.35):
-    """Imagen negra con un rectángulo blanco por cada cara encontrada."""
-    return {"1": {"class_type": "LoadImage", "inputs": {"image": imagen}},
-            "2": {"class_type": NODO_CARAS, "inputs": {"image": ["1", 0], "confidence": confianza}},
-            "3": {"class_type": "PreviewImage", "inputs": {"images": ["2", 0]}}}
 
 
 def seleccion_krita():

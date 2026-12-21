@@ -17,7 +17,7 @@ Un plugin no oficial para Krita que añade el panel **🙂 Expresiones**: cambia
 - 👁️ **Color de ojos**: fíjalo para que la IA no se lo invente.
 - 🤖 **Retoque con IA** *(opcional)*: repinta solo lo que cambió con tu estilo de Krita AI, la semilla de la base y FaceID para mantener la misma cara.
 - 🌟 **Base**: refina la cara con tu estilo de Krita AI, eliges entre las variantes y queda guardada (con su semilla) en la carpeta «Personajes» como `Nombre_base_01.png`.
-- 🔁 **Aplicar base**: eliges una cara de «Personajes» (de cualquier personaje) u otra imagen y cambia por ella otra cara del dibujo, con el giro y el gesto de esa cara, y la IA funde el borde con lo de alrededor. Los botones **Face** y **Reference** de al lado usan la base como referencia (como las capas Face y Reference de Krita AI): se parece menos a la base, pero queda nítida aunque la cara esté girada. Cada variante se ve puesta en el lienzo antes de aplicarla y se puede recalcular.
+- 🔁 **Base: cara** y **Base: estilo**: eliges una cara de «Personajes» (de cualquier personaje) u otra imagen y la IA refina la cara seleccionada para que tenga esa cara, sin pegar nada, así que funciona también con caras giradas. *Base: cara* coge solo los rasgos (como la capa Face de Krita AI); *Base: estilo* coge también su estilo (como la capa Reference). Ves cada variante en el lienzo antes de aplicarla y puedes recalcularlas.
 - 🧩 **Aplicar como capa**: añade el resultado en el mismo sitio de donde salió la cara.
 - 💾 **Guardar…** con nombre y categoría, en la **galería activa** de [Galería de referencias](https://github.com/Abuelitovip/krita-reference-gallery) o en una **carpeta propia** si no la tienes.
 - 🗂️ **Generar todos los gestos**: una imagen por gesto de la misma cara (bocas, ojos, cejas, tus expresiones, cabeza), cada una en su categoría. Es el material para animar personajes y sincronizar la boca con el audio.
@@ -27,8 +27,7 @@ Un plugin no oficial para Krita que añade el panel **🙂 Expresiones**: cambia
 
 - 🖌️ Krita 5.2+ con [Krita AI Diffusion](https://github.com/Acly/krita-ai-diffusion) y su servidor local (o un ComfyUI propio configurado en AI Diffusion).
 - 🧠 El nodo [Advanced LivePortrait](https://github.com/PowerHouseMan/ComfyUI-AdvancedLivePortrait) en ese servidor (si falta, el instalador ofrece instalarlo). La primera vez descarga sus modelos.
-- 🤖 Solo para el retoque con IA, «Base» y «Aplicar base»: un modelo de Stable Diffusion en Krita AI (SD 1.5 o SDXL) y, para mantener la cara, IP-Adapter FaceID con insightface (paquete «Face» de Krita AI).
-- 🎯 *Opcional:* un detector de caras YOLO, para que «Aplicar base» funcione con selecciones grandes (cuerpo entero). El instalador ofrece instalarlo (`face_yolov8n.pt`, unos 6 MB); es el mismo nodo que el del plugin de refinar caras.
+- 🤖 Solo para el retoque con IA, «Base», «Base: cara» y «Base: estilo»: un modelo de Stable Diffusion en Krita AI (SD 1.5 o SDXL) y, para mantener la cara, IP-Adapter FaceID con insightface (paquete «Face» de Krita AI).
 - ✅ El instalador comprueba todo esto y dice lo que falta; nunca descarga nada sin preguntar.
 - 🗂️ Opcional: [Galería de referencias](https://github.com/Abuelitovip/krita-reference-gallery) para guardar directamente en tus galerías. Sin ella, el panel usa su propia carpeta.
 

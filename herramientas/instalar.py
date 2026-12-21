@@ -84,9 +84,7 @@ def activar(kritarc: Path, valor: bool, probar: bool):
         f"Krita: plugin {'enabled' if valor else 'disabled'} (settings backup: {copia.name}).")
 
 
-NODO_CARAS = "krita_face_boxes"   # el mismo nodo que instala «Refinar caras»: si ya está, no se toca
 URL_LIVEPORTRAIT = "https://github.com/PowerHouseMan/ComfyUI-AdvancedLivePortrait/archive/refs/heads/main.zip"
-URL_YOLO = "https://huggingface.co/Bingsu/adetailer/resolve/main/face_yolov8n.pt"
 
 
 def preguntar(es, en):
@@ -180,10 +178,10 @@ def comprobar_servidor(probar):
             say(f"    Instálalo con ComfyUI Manager o desde {nucleo.REPO_NODO}",
                 f"    Install it with ComfyUI Manager or from {nucleo.REPO_NODO}")
 
-    # 2) Paquete ultralytics (lo usan LivePortrait y el detector de caras)
+    # 2) Paquete ultralytics (lo usa LivePortrait)
     if not tiene_paquete(py, "ultralytics"):
-        say("  ✗ Paquete de Python «ultralytics» (detectar caras): falta en el servidor.",
-            "  ✗ Python package «ultralytics» (face detection): missing on the server.")
+        say("  ✗ Paquete de Python «ultralytics» (lo usa LivePortrait): falta en el servidor.",
+            "  ✗ Python package «ultralytics» (used by LivePortrait): missing on the server.")
         if not probar and preguntar("    ¿Lo instalo ahora con pip?", "    Install it now with pip?"):
             if pip_install(base, py, ["ultralytics"]):
                 say("    Instalado.", "    Installed.")
@@ -191,39 +189,16 @@ def comprobar_servidor(probar):
     else:
         say("  ✓ Paquete «ultralytics»: instalado.", "  ✓ Package «ultralytics»: installed.")
 
-    # 3) Detector de caras (YOLO): opcional, para «Aplicar base» con selecciones grandes
-    destino = nodos / NODO_CARAS
-    modelo = comfy / "models" / "ultralytics" / "face_yolov8n.pt"
-    if destino.exists() and modelo.exists():
-        say("  ✓ Detector de caras (YOLO): instalado.", "  ✓ Face detector (YOLO): installed.")
-    else:
-        say("  · Detector de caras (YOLO): no está. Es opcional: hace que «Aplicar base» funcione con selecciones\n"
-            "    grandes (cuerpo entero); sin él, selecciona ajustado a la cara.",
-            "  · Face detector (YOLO): not installed. Optional: lets «Apply base» work with large selections\n"
-            "    (whole body); without it, select tight to the face.")
-        if not probar and preguntar("    ¿Lo instalo ahora? (descarga el modelo face_yolov8n.pt, unos 6 MB)",
-                                    "    Install it now? (downloads the face_yolov8n.pt model, about 6 MB)"):
-            try:
-                if not modelo.exists():
-                    modelo.parent.mkdir(parents=True, exist_ok=True)
-                    descargar(URL_YOLO, modelo)
-                if not destino.exists():
-                    shutil.copytree(HERE / "nodo_comfyui" / NODO_CARAS, destino, ignore=shutil.ignore_patterns("__pycache__"))
-                say("    Instalado.", "    Installed.")
-                cambiado = True
-            except Exception as e:
-                say(f"    No se pudo: {e}", f"    Failed: {e}")
-
-    # 4) Retoque con IA: modelos y FaceID los instala AI Diffusion (no se tocan aquí)
+    # 3) Retoque con IA: modelos y FaceID los instala AI Diffusion (no se tocan aquí)
     modelos = [base / "models", comfy / "models"]
     def hay(sub, filtro):
         return any(f for m in modelos if (m / sub).exists() for f in os.listdir(m / sub) if filtro(f.lower()))
     if hay("checkpoints", lambda f: f.endswith((".safetensors", ".ckpt"))):
         say("  ✓ Modelos de imagen (retoque con IA, Base): instalados.", "  ✓ Image models (AI retouch, Base): installed.")
     else:
-        say("  · Modelos de imagen: no hay. Solo hacen falta para la IA (retoque, Base, Aplicar base).\n"
+        say("  · Modelos de imagen: no hay. Solo hacen falta para la IA (retoque, Base, Base: cara / estilo).\n"
             "    Se instalan desde Krita AI Diffusion > Configurar > Conexión.",
-            "  · Image models: none. Only needed for AI (retouch, Base, Apply base).\n"
+            "  · Image models: none. Only needed for AI (retouch, Base, Base: face / style).\n"
             "    Install them from Krita AI Diffusion > Configure > Connection.")
     faceid = hay("ipadapter", lambda f: "faceid" in f)
     insight = any((m / "insightface" / "models" / "buffalo_l").exists() for m in modelos)
@@ -235,7 +210,7 @@ def comprobar_servidor(probar):
             "  · FaceID (keep the same face with AI): not installed. Optional; install it from Krita AI Diffusion >\n"
             "    Configure > Connection > «Face» package.")
 
-    # 5) Galería de referencias: opcional
+    # 4) Galería de referencias: opcional
     if nucleo.galeria_instalada():
         say("  ✓ Galería de referencias: instalada.", "  ✓ Reference Gallery: installed.")
     else:

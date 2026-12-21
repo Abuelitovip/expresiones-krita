@@ -99,10 +99,10 @@ class Trabajo(QThread):
 
     def __init__(self, base, margen, tareas, retoque=None, cara_base=None, contexto=None, alrededor=None):
         super().__init__()
-        self.contexto = contexto   # «Aplicar base»: (lienzo alrededor del recorte, x, y del recorte en él, forma)
+        self.contexto = contexto   # «Base: cara / estilo»: (lienzo alrededor del recorte, x, y del recorte en él, forma)
         self.tareas, self.retoque, self.alto = tareas, retoque, False
         self.base, self.margen = base, margen
-        self.cara_base = cara_base   # «Aplicar base»: la cara base que sustituye a la del recorte
+        self.cara_base = cara_base   # «Base: cara / estilo»: la cara base que sustituye a la del recorte
         # Con margen alrededor para que al girar la cabeza no se corte; el margen es lo que hay en el lienzo
         # alrededor del recorte (si se puede leer), no blanco, para que al girar no entren bordes blancos.
         self.png = png_de(alrededor if alrededor is not None else sobre_blanco(base, margen))
@@ -189,116 +189,23 @@ class Trabajo(QThread):
                                                  Qt.SmoothTransformation).convertToFormat(QImage.Format_RGB32))
         return True
 
-    def _caja_cara(self, comfy, img):
-        """QRect de la cara más grande de «img» (detector de caras del servidor) o None. Si no la encuentra,
-        prueba otra vez con la imagen ampliada con margen: en un primer plano la cara llena todo y el
-        detector no la ve."""
-        caja = self._detectar_cara(comfy, img)
-        if caja is None and img is not None and not img.isNull():
-            m = max(img.width(), img.height()) // 2
-            zona = QRect(-m, -m, img.width() + 2 * m, img.height() + 2 * m)
-            caja = self._detectar_cara(comfy, ampliar_bordes(img.convertToFormat(QImage.Format_RGB32), zona))
-            if caja is not None:
-                caja = caja.translated(-m, -m)
-        return caja
-
-    def _detectar_cara(self, comfy, img):
-        try:
-            if nucleo.NODO_CARAS not in comfy.pedir("/object_info/" + nucleo.NODO_CARAS, timeout=20):
-                return None
-            png = png_de(img.convertToFormat(QImage.Format_RGB32))
-            nombre = comfy.subir_imagen(png, "expresiones_%s.png" % hashlib.md5(png).hexdigest()[:16])
-            datos = comfy.ejecutar(nucleo.flujo_cajas_caras(nombre), "3", alto=lambda: self.alto)
-        except nucleo.ErrorServidor:
-            return None
-        if not datos:
-            return None
-        return caja_mayor(QImage.fromData(datos, "PNG"))
 
     def _aplicar_base(self, comfy, nombre, rec):
-        """La cara base con la pose y el gesto del recorte, pegada con el borde difuminado; después la IA
-        repinta la zona de la cara (limpia lo que LivePortrait emborrona al girar y funde el borde con lo de
-        alrededor). Si el recuadro es más grande que la cara (cuerpo, fondo), solo se trabaja la zona de la cara."""
+        """«Face» / «Reference»: la IA refina tu dibujo tal cual (no se pega nada), con la base como referencia
+        de cara (IP-Adapter FaceID) o de aspecto (IP-Adapter), como esas capas de Krita AI; como hacerlo a mano en
+        «Image Generation»."""
         completo = self.base.convertToFormat(QImage.Format_RGB32)
         def subir(im):
             png = png_de(im)
             return comfy.subir_imagen(png, "expresiones_%s.png" % hashlib.md5(png).hexdigest()[:16])
-        metodo = (self.retoque or {}).get("metodo", "pegar")
-        if metodo != "pegar":
-            # «Face» / «Reference»: no se pega nada; la IA refina tu dibujo tal cual, con la base como
-            # referencia de cara (IP-Adapter FaceID) o de aspecto (IP-Adapter), como esas capas de Krita AI.
-            if rec is None:
-                self.fallo.emit("error", t("err_no_models"))
-                return
-            img, w, h, caja = completo, completo.width(), completo.height(), None
-            zona = QRect(0, 0, w, h)
-        else:
-            zona = QRect(0, 0, completo.width(), completo.height())
-            caja = self._caja_cara(comfy, completo)
-            ovalo, centro, escala = APLICAR_OVALO, (0.0, 0.0), (1.0, 1.0)
-            f = 1.0
-            if caja is not None:
-                zona = zona_de_cara(caja, completo.width(), completo.height())
-                # De la base solo la cara (no su pelo ni su fondo): un óvalo centrado en la cara y de su forma,
-                # que llega hasta su borde (centrado en la zona, la boca y la barbilla quedaban a medio mezclar)
-                # (algo más abajo y más alto que la caja: así la barbilla de la base entra entera y no quedan
-                #  dos barbillas a medio mezclar cuando las caras tienen distinta proporción)
-                centro = ((caja.center().x() - zona.x()) / (zona.width() / 2.0) - 1.0,
-                          (caja.center().y() + caja.height() * 0.12 - zona.y()) / (zona.height() / 2.0) - 1.0)
-                escala = (caja.width() / float(zona.width()), caja.height() * 1.2 / float(zona.height()))
-                f = max(escala)
-                ovalo = (0.75, 1.05)   # la cara entera, sin coger más de fuera; la transición la hace el refinado
-            recorte = completo.copy(zona)
-            w, h = recorte.width(), recorte.height()
-            m = margen_de(recorte, self.margen / float(max(completo.width(), completo.height())))
-            # La cara base con el mismo encuadre: su cara ocupa en su zona lo mismo que la del recorte en la suya
-            caja_b = self._caja_cara(comfy, self.cara_base)
-            fuente_b = self.cara_base
-            if caja_b is not None:
-                # Sin recortar a la imagen: si la base es un primer plano, se amplía con margen para que su cara
-                # quede del mismo tamaño que la del recorte (si no, se estira y sale enorme y emborronada).
-                if caja is not None:
-                    # mismo encuadre que la zona del recorte (aunque esa se haya pegado al borde): misma escala y
-                    # la cara en el mismo sitio, para que las dos caras coincidan
-                    k = max(caja_b.width(), caja_b.height()) / float(max(caja.width(), caja.height()))
-                    zb = QRect(int(caja_b.center().x() - (caja.center().x() - zona.x()) * k),
-                               int(caja_b.center().y() - (caja.center().y() - zona.y()) * k),
-                               int(zona.width() * k), int(zona.height() * k))
-                else:
-                    zb = zona_de_cara(caja_b, 10 ** 6, 10 ** 6, w / float(h), dentro=False)
-                fuente_b = ampliar_bordes(self.cara_base.convertToFormat(QImage.Format_RGB32), zb)
-                # El óvalo no pasa de donde la base tiene imagen de verdad (lo ampliado no sirve)
-                bw, bh = self.cara_base.width(), self.cara_base.height()
-                fx = min(-zb.x() + bw - zb.width() / 2.0, zb.width() / 2.0 + zb.x()) / (zb.width() / 2.0)
-                fy = min(-zb.y() + bh - zb.height() / 2.0, zb.height() / 2.0 + zb.y()) / (zb.height() / 2.0)
-                limite = max(0.15, min(fx, fy)) / f   # en las unidades del óvalo
-                if limite < ovalo[1]:
-                    ovalo = (min(ovalo[0], limite * 0.7), limite)
-            base = cubrir(fuente_b, w, h)
-            self.aviso.emit(t("st_apply_base"))
-            crop = self.tareas[0][2].get("crop_factor", nucleo.CROP)
-            flujo = nucleo.flujo_aplicar_base(subir(sobre_blanco(base, m)), subir(base), subir(recorte), crop)
-            datos = comfy.ejecutar(flujo, "3", alto=lambda: self.alto, todas=True)
-            if not datos:
-                return None
-            cara = QImage.fromData(datos[-1], "PNG")
-            if cara.isNull():
-                return None
-            cara = cara.copy(m, m, w, h).convertToFormat(QImage.Format_RGB32)
-            cara = igualar_color(cara, recorte, w, h)   # con el tono de piel del recorte (cuello, alrededor)
-            # Solo la cara (un óvalo en el centro) es de la base: el pelo y lo que rodea al recorte se conservan,
-            # y el paso entre las dos es un degradado ancho para que no se note el corte.
-            img = mezclar(recorte, cara, mascara_ovalo(w, h, lambda r: 1 - suave(ovalo[0], ovalo[1], r),
-                                                       centro=centro, escala=escala))
-            if rec is None:
-                todo = QImage(completo)
-                p = QPainter(todo)
-                p.drawImage(zona.topLeft(), img)
-                p.end()
-                self.imagen.emit(0, todo)
-                return
+        metodo = (self.retoque or {}).get("metodo", "face")
+        if rec is None:
+            self.fallo.emit("error", t("err_no_models"))
+            return
+        img, w, h = completo, completo.width(), completo.height()
+        zona = QRect(0, 0, w, h)
         # Después, como hacerlo a mano en «Image Generation» de Krita AI con la selección: tu estilo, sin texto,
-        # a la fuerza de «Aplicar base» (50 %), generando con lo que rodea a la selección a la vista (su margen de
+        # a la fuerza de «Base: cara / estilo» (50 %), generando con lo que rodea a la selección a la vista (su margen de
         # contexto) y pegando con la selección ampliada y difuminada como en tus ajustes de Krita AI.
         if self.contexto is not None:
             lienzo, ox, oy, forma = self.contexto
@@ -336,9 +243,8 @@ class Trabajo(QThread):
                                   self.retoque.get("color_ojos", ""),   # sin texto, salvo el color de ojos elegido
                                   semilla=semilla, variantes=total,
                                   negativo=", ".join(x for x in (APLICAR_NEGATIVO, self.retoque.get("negativo", "")) if x),
-                                  rec=rec if metodo != "pegar" else None, guia=metodo if metodo != "pegar" else None,
-                                  referencia=subir(self.cara_base.convertToFormat(QImage.Format_RGB32))
-                                  if metodo != "pegar" else None)
+                                  rec=rec, guia=metodo,
+                                  referencia=subir(self.cara_base.convertToFormat(QImage.Format_RGB32)))
         res = comfy.ejecutar(flujo, "8", alto=lambda: self.alto, todas=True)
         if not res:
             return
@@ -423,92 +329,6 @@ def zona_cambiada(antes, despues, umbral=40, paso=4):
     return QRect(x0, y0, x1 - x0 + 1, y1 - y0 + 1).adjusted(-extra, -extra, extra, extra).intersected(antes.rect())
 
 
-def cubrir(img, w, h):
-    """Escala para cubrir w×h sin deformar y recorta el centro (sobre blanco si tiene transparencia)."""
-    esc = img.scaled(w, h, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
-    plano = QImage(w, h, QImage.Format_RGB32)
-    plano.fill(Qt.white)
-    p = QPainter(plano)
-    p.drawImage(0, 0, esc, (esc.width() - w) // 2, (esc.height() - h) // 2, w, h)
-    p.end()
-    return plano
-
-
-def suave(a, b, x):
-    x = min(1.0, max(0.0, (x - a) / (b - a)))
-    return x * x * (3 - 2 * x)
-
-
-def caja_mayor(mapa):
-    """La caja blanca más grande de la imagen del detector de caras (negra con rectángulos blancos)."""
-    if mapa is None or mapa.isNull():
-        return None
-    w, h = mapa.width(), mapa.height()
-    paso = max(1, max(w, h) // 200)
-    gw, gh = (w + paso - 1) // paso, (h + paso - 1) // paso
-    blanco = [[QColor(mapa.pixel(min(w - 1, x * paso), min(h - 1, y * paso))).red() > 128 for x in range(gw)]
-              for y in range(gh)]
-    visto, mejor = set(), None
-    for y in range(gh):
-        for x in range(gw):
-            if not blanco[y][x] or (x, y) in visto:
-                continue
-            pila, x0, y0, x1, y1 = [(x, y)], x, y, x, y
-            visto.add((x, y))
-            while pila:
-                cx, cy = pila.pop()
-                x0, y0, x1, y1 = min(x0, cx), min(y0, cy), max(x1, cx), max(y1, cy)
-                for nx, ny in ((cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)):
-                    if 0 <= nx < gw and 0 <= ny < gh and blanco[ny][nx] and (nx, ny) not in visto:
-                        visto.add((nx, ny))
-                        pila.append((nx, ny))
-            r = QRect(x0 * paso, y0 * paso, (x1 - x0 + 1) * paso, (y1 - y0 + 1) * paso)
-            if mejor is None or r.width() * r.height() > mejor.width() * mejor.height():
-                mejor = r
-    return mejor
-
-
-def ampliar_bordes(img, zona):
-    """La parte «zona» de la imagen; lo que se sale se rellena alargando sus bordes (no blanco)."""
-    w, h = img.width(), img.height()
-    res = QImage(zona.width(), zona.height(), QImage.Format_RGB32)
-    p = QPainter(res)
-    ox, oy = -zona.x(), -zona.y()
-    izq, arr = max(0, ox), max(0, oy)
-    der, aba = max(0, zona.width() - (ox + w)), max(0, zona.height() - (oy + h))
-    def tira(origen, destino):
-        if destino.width() > 0 and destino.height() > 0:
-            p.drawImage(destino, img, origen)
-    tira(QRect(0, 0, 1, h), QRect(0, oy, izq, h))                                  # izquierda
-    tira(QRect(w - 1, 0, 1, h), QRect(ox + w, oy, der, h))                         # derecha
-    tira(QRect(0, 0, w, 1), QRect(ox, 0, w, arr))                                  # arriba
-    tira(QRect(0, h - 1, w, 1), QRect(ox, oy + h, w, aba))                         # abajo
-    tira(QRect(0, 0, 1, 1), QRect(0, 0, izq, arr))                                 # esquinas
-    tira(QRect(w - 1, 0, 1, 1), QRect(ox + w, 0, der, arr))
-    tira(QRect(0, h - 1, 1, 1), QRect(0, oy + h, izq, aba))
-    tira(QRect(w - 1, h - 1, 1, 1), QRect(ox + w, oy + h, der, aba))
-    p.drawImage(ox, oy, img)
-    p.end()
-    return res
-
-
-ZONA_CARA = 2.2   # lado de la zona de trabajo respecto al de la caja de la cara (cabe el pelo de alrededor)
-
-
-def zona_de_cara(caja, w, h, proporcion=1.0, dentro=True):
-    """Zona alrededor de la cara (centrada, algo hacia arriba por el pelo), metida dentro de la imagen
-    (o, con «dentro=False», del tamaño justo aunque se salga)."""
-    lado = max(caja.width(), caja.height()) * ZONA_CARA
-    zw = int(min(w, lado * max(1.0, proporcion)))
-    zh = int(min(h, lado / min(1.0, proporcion)))
-    cx, cy = caja.center().x(), caja.center().y() - caja.height() * 0.1
-    if not dentro:
-        return QRect(int(cx - zw / 2.0), int(cy - zh / 2.0), zw, zh)
-    x = int(min(max(0, cx - zw / 2.0), w - zw))
-    y = int(min(max(0, cy - zh / 2.0), h - zh))
-    return QRect(x, y, zw, zh)
-
-
 def mascara_seleccion(cw, ch, ox, oy, w, h, forma=None, extra=0):
     """Máscara de la selección dentro del contexto, como la usa Krita AI: ampliada y difuminada según sus ajustes
     (y «extra» % más)."""
@@ -531,77 +351,9 @@ def mascara_seleccion(cw, ch, ox, oy, w, h, forma=None, extra=0):
     return peq.scaled(cw, ch, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
 
 
-APLICAR_OVALO = (0.55, 0.85)   # lo que se pega de la base (sin cara detectada)
-APLICAR_CRECER = 12   # % que el refinado de «Aplicar base» se sale de la selección, para fundir mejor el borde
+APLICAR_CRECER = 12   # % que el refinado de «Base: cara / estilo» se sale de la selección, para fundir mejor el borde
 # Lo que el modelo tiende a inventar en caras de anime al refinar sin texto
 APLICAR_NEGATIVO = "face paint, facial marks, facial tattoo, scars, lines on face, stripes on face, war paint"
-
-
-def igualar_color(img, ref, w, h):
-    """Pasa a «img» el tono de piel de «ref»: media y contraste de cada canal, medidos en el centro de la cara
-    de las dos (un óvalo), para que la cara puesta tenga el color del cuello y de lo de alrededor."""
-    def bytes_de(im):
-        im = im.convertToFormat(QImage.Format_RGB32)
-        return im, bytearray(im.constBits().asstring(im.sizeInBytes())), im.bytesPerLine()
-
-    def medidas(datos, bpl):
-        paso = max(1, int((w * h / 4000.0) ** 0.5))
-        suma, suma2, n = [0.0] * 3, [0.0] * 3, 0
-        for y in range(0, h, paso):
-            dy = (y - h / 2.0) / (h / 2.0)
-            for x in range(0, w, paso):
-                dx = (x - w / 2.0) / (w / 2.0)
-                if dx * dx + dy * dy > 0.45 ** 2:
-                    continue
-                i = y * bpl + x * 4
-                for c in range(3):
-                    v = datos[i + c]
-                    suma[c] += v
-                    suma2[c] += v * v
-                n += 1
-        if n == 0:
-            return None
-        med = [s / n for s in suma]
-        return med, [max(1.0, (s2 / n - m * m) ** 0.5) for s2, m in zip(suma2, med)]
-    img, datos, bpl = bytes_de(img)
-    _r, dref, bplr = bytes_de(ref)
-    a, b = medidas(datos, bpl), medidas(dref, bplr)
-    if a is None or b is None:
-        return img
-    for c in range(3):   # B, G, R en memoria
-        k = min(1.4, max(0.7, b[1][c] / a[1][c]))
-        tabla = bytes(max(0, min(255, int(round((v - a[0][c]) * k + b[0][c])))) for v in range(256))
-        datos[c::4] = bytes(datos[c::4]).translate(tabla)
-    nueva = QImage(bytes(datos), img.width(), img.height(), bpl, QImage.Format_RGB32)
-    return nueva.copy()   # «Aplicar base»: la base entera hasta 0.55 del óvalo y se funde hasta 0.85
-
-
-def mascara_ovalo(w, h, forma, n=64, centro=(0.0, 0.0), escala=(1.0, 1.0)):
-    """Como «mascara», pero según la distancia al centro en un óvalo del tamaño del recorte (0 centro, 1 borde).
-    «centro» (−1…1) y «escala» mueven y encogen el óvalo (p. ej. al de la caja de la cara)."""
-    cw, ch = (n, max(8, n * h // max(1, w))) if w >= h else (max(8, n * w // max(1, h)), n)
-    peq = QImage(cw, ch, QImage.Format_ARGB32)
-    for y in range(ch):
-        dy = ((y + 0.5 - ch / 2.0) / (ch / 2.0) - centro[1]) / escala[1]
-        for x in range(cw):
-            dx = ((x + 0.5 - cw / 2.0) / (cw / 2.0) - centro[0]) / escala[0]
-            a = int(round(255 * min(1.0, max(0.0, forma((dx * dx + dy * dy) ** 0.5)))))
-            peq.setPixel(x, y, (a << 24) | 0xFFFFFF)
-    return peq.scaled(w, h, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
-
-
-def mezclar(abajo, arriba, masc):
-    """«arriba» sobre «abajo» con la transparencia de la máscara."""
-    capa = arriba.convertToFormat(QImage.Format_ARGB32_Premultiplied)
-    p = QPainter(capa)
-    p.setCompositionMode(QPainter.CompositionMode_DestinationIn)
-    p.drawImage(0, 0, masc)
-    p.end()
-    res = QImage(abajo).convertToFormat(QImage.Format_RGB32)
-    p = QPainter(res)
-    p.drawImage(0, 0, capa)
-    p.end()
-    return res
 
 
 def pegar_suave(destino, trozo, pos):
@@ -711,11 +463,9 @@ class PanelExpresiones(DockWidget):
         self.info_origen.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         self.info_origen.setEnabled(False)
         self.boton_ayuda = boton("", t("tip_help"), self.mostrar_ayuda, "ayuda")
-        self.boton_aplicar_base = boton(t("btn_apply_base"), t("tip_apply_base"), self.aplicar_base, "aplicar_base")
-        self.boton_base_face = boton(t("btn_apply_face"), t("tip_apply_face"), lambda: self.aplicar_base("face"))
-        self.boton_base_ref = boton(t("btn_apply_ref"), t("tip_apply_ref"), lambda: self.aplicar_base("reference"))
+        self.boton_base_face = boton(t("btn_apply_face"), t("tip_apply_face"), lambda: self.aplicar_base("face"), "base_face")
+        self.boton_base_ref = boton(t("btn_apply_ref"), t("tip_apply_ref"), lambda: self.aplicar_base("reference"), "base_ref")
         fila.addWidget(self.boton_tomar)
-        fila.addWidget(self.boton_aplicar_base)
         fila.addWidget(self.boton_base_face)
         fila.addWidget(self.boton_base_ref)
         fila.addWidget(self.info_origen, 1)
@@ -1183,7 +933,6 @@ class PanelExpresiones(DockWidget):
         self.boton_tomar.setEnabled(not (ocupado and self.modo == "juego"))
         self.boton_generar.setVisible(not ocupado)
         self.boton_base.setVisible(not ocupado)
-        self.boton_aplicar_base.setEnabled(not ocupado)
         self.boton_base_face.setEnabled(not ocupado)
         self.boton_base_ref.setEnabled(not ocupado)
         self.boton_detener.setVisible(ocupado)
@@ -1248,7 +997,7 @@ class PanelExpresiones(DockWidget):
         self.variantes = []
         self._lanzar("base", [(self.gesto[0], self.gesto[1], dict(self.valores))])
 
-    def aplicar_base(self, metodo="pegar"):
+    def aplicar_base(self, metodo="face"):
         """Cambia la cara del recorte por la cara base que se elija (de cualquier personaje, o cualquier imagen),
         con la pose y el gesto del recorte, y mezcla el borde."""
         if self.trabajo is not None:
@@ -1271,7 +1020,7 @@ class PanelExpresiones(DockWidget):
         self.pendiente = False
         v = dict(nucleo.NEUTRO)                 # solo la pose y el gesto del recorte, sin los deslizadores
         v.update({k: self.valores[k] for k in nucleo.AJUSTES})
-        self.metodo_aplicar = metodo if metodo in ("face", "reference") else "pegar"
+        self.metodo_aplicar = metodo if metodo in ("face", "reference") else "face"
         self._lanzar("aplicar", [("", "", v)], cara_base=base, contexto=self._contexto_aplicar())
 
     def _contexto_aplicar(self):
@@ -1298,7 +1047,7 @@ class PanelExpresiones(DockWidget):
         return (lienzo, x - x0, y - y0, self.origen)
 
     def _base_aplicada(self, img):
-        """La variante elegida de «Aplicar base»: se pone como capa y después se toma otra vez del lienzo,
+        """La variante elegida de «Base: cara / estilo»: se pone como capa y después se toma otra vez del lienzo,
         igual que al pulsar «Tomar del lienzo» (los gestos siguientes parten de lo que ya hay pintado)."""
         ctx = getattr(self, "ctx_aplicar", None)
         pos = self.origen_pos
@@ -1392,7 +1141,7 @@ class PanelExpresiones(DockWidget):
             if modo == "base":
                 retoque["estilo"] = estilo_base()
             if modo == "aplicar":
-                retoque["metodo"] = getattr(self, "metodo_aplicar", "pegar")
+                retoque["metodo"] = getattr(self, "metodo_aplicar", "face")
             if color in COLORES_OJOS:   # que la IA no se invente el color de los ojos
                 # sin peso extra: con peso, SD 1.5 tiñe también el pelo de ese color
                 retoque["texto"] = "%s, %s eyes" % (retoque["texto"].strip().rstrip(","), color)
@@ -1856,7 +1605,6 @@ def valores_de_expresion(valores):
     return {k: v for k, v in valores.items() if k not in nucleo.AJUSTES and v}
 
 
-
 CARPETA_EXPRESIONES = {"ruta": ""}   # «<destino>/<Personaje>/emociones» del personaje elegido (la fija el panel)
 
 
@@ -2141,7 +1889,7 @@ def bases_guardadas(carpeta):
 
 
 class DialogoBases(QDialog):
-    """«Aplicar base»: elige una cara base guardada (de cualquier personaje) u otra imagen cualquiera."""
+    """«Base: cara / estilo»: elige una cara base guardada (de cualquier personaje) u otra imagen cualquiera."""
 
     def __init__(self, padre, carpeta, personaje):
         super().__init__(padre)
@@ -2367,7 +2115,7 @@ class DialogoAyuda(QDialog):
         pagina, capa = self._pagina()
         for nombre_icono, clave in (("lienzo", "hb_take"), ("gesto", "hb_quick"), ("gesto", "hb_expr"), ("ojos", "hb_eye_color"),
                                     ("directo", "hb_live"), ("generar", "hb_generate"), ("retoque", "hb_retouch"), ("retoque", "hb_base"),
-                                    ("aplicar_base", "hb_apply_base"),
+                                    ("base_face", "hb_apply_face"), ("base_ref", "hb_apply_ref"),
                                     ("detener", "hb_stop"), ("ojos", "hb_preview"), ("capa", "hb_apply"),
                                     ("guardar", "hb_save"), ("galeria", "hb_char"), ("galeria", "hb_dest"), ("juego", "hb_set")):
             capa.addLayout(self._fila(nombre_icono, t(clave)))
@@ -2753,17 +2501,26 @@ def icono(nombre):
         p.drawPolygon(QPolygonF([QPointF(cx, cy - r), QPointF(cx + c, cy - c), QPointF(cx + r, cy),
                                  QPointF(cx + c, cy + c), QPointF(cx, cy + r), QPointF(cx - c, cy + c),
                                  QPointF(cx - r, cy), QPointF(cx - c, cy - c)]))
-    elif nombre == "aplicar_base":     # morado: una cara que entra en el recuadro
+    elif nombre == "base_face":        # morado: una cara (como la capa Face de Krita AI)
         circulo("#7b1fa2")
-        p.setPen(QPen(blanco, 4, Qt.DashLine))
-        p.setBrush(Qt.NoBrush)
-        p.drawRoundedRect(QRectF(30, 14, 22, 26), 4, 4)
         p.setPen(Qt.NoPen)
         p.setBrush(blanco)
-        p.drawEllipse(QPointF(22, 40), 11, 12)
-        p.setPen(QPen(QColor("#7b1fa2"), 3))
-        p.drawPoint(QPointF(18, 38))
-        p.drawPoint(QPointF(26, 38))
+        p.drawEllipse(QPointF(32, 33), 15, 18)
+        p.setBrush(QColor("#7b1fa2"))
+        p.drawEllipse(QPointF(26, 30), 2.6, 3.2)
+        p.drawEllipse(QPointF(38, 30), 2.6, 3.2)
+        p.setPen(QPen(QColor("#7b1fa2"), 3, Qt.SolidLine, Qt.RoundCap))
+        p.setBrush(Qt.NoBrush)
+        p.drawArc(QRectF(25, 33, 14, 10), 200 * 16, 140 * 16)
+    elif nombre == "base_ref":         # verde azulado: un cuadro con una cara dentro (como la capa Reference)
+        circulo("#00897b")
+        p.setPen(QPen(blanco, 4))
+        p.setBrush(Qt.NoBrush)
+        p.drawRoundedRect(QRectF(15, 15, 34, 34), 5, 5)
+        p.setPen(Qt.NoPen)
+        p.setBrush(blanco)
+        p.drawEllipse(QPointF(32, 30), 7, 8)
+        p.drawChord(QRectF(20, 37, 24, 20), 0, 180 * 16)
     elif nombre == "recalcular":       # azul con dos flechas en círculo
         circulo("#1e88e5")
         p.setPen(QPen(blanco, 6, Qt.SolidLine, Qt.RoundCap))
