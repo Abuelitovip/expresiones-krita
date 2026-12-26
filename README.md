@@ -20,6 +20,8 @@ An unofficial Krita plugin that adds an **🙂 Expressions** panel: change the m
 - 🔁 **Base: face** and **Base: style**: pick a face from 'Personajes' (any character) or another image and AI refines the selected face to have it, without pasting anything, so it works on turned faces too. *Base: face* takes only the features (like Krita AI's Face layer); *Base: style* also takes its style (like the Reference layer). You see each variant on the canvas before applying it and can recalculate them.
 - 🧩 **Apply as layer**: adds the result in the same place the face came from.
 - 💾 **Save…** with a name and category, to the **active gallery** of [Reference Gallery](https://github.com/Abuelitovip/krita-reference-gallery), or to **your own folder** if you don't have it.
+- 👄 **Prepare for animation**: the mouth for each letter for any of the character's expressions, made from its own image so only the mouth changes, plus the same expression looking left and right.
+- 🏢 **Office collection**: 24 expressions with intent (“Monday, 8 a.m.”, “Holding back laughter”, “Not convinced”…) that work for any character.
 - 🗂️ **Generate all gestures**: one image per gesture of the same face (mouths, eyes, eyebrows, your expressions, head), each in its category — material for animating characters and syncing the mouth to audio.
 - ❓ **Help and status**: checks the server, node and gallery. English and Spanish; more languages can be added without touching the code.
 

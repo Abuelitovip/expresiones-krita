@@ -77,6 +77,33 @@ EMOCIONES = [
     ("enfado", {"eyebrow": 15, "smile": -0.3, "blink": -4}),
     ("triste", {"eyebrow": -10, "smile": -0.3, "pupil_y": -4}),
 ]
+# Gestos con intención para el día a día de una oficina. Cejas y boca van marcadas: es lo que más se entiende.
+COLECCION = [
+    ("escucha", {"smile": 0.9, "aaa": -14, "eyebrow": 40, "rotate_roll": 8, "rotate_pitch": 4}),
+    ("sonrisa_reunion", {"smile": 0.9, "eyebrow": 6, "blink": 3, "eee": 6, "rotate_roll": 2}),
+    ("palabra", {"pupil_y": 15, "pupil_x": -12, "aaa": 14, "woo": 10, "eyebrow": 14, "rotate_roll": 6, "rotate_pitch": -9}),
+    ("pantalla", {"eyebrow": 40, "blink": -9, "woo": 8, "aaa": -4, "rotate_pitch": 8}),
+    ("ordenador", {"eyebrow": 15, "eee": 15, "woo": -6, "aaa": 22, "blink": -5, "rotate_pitch": 5, "rotate_yaw": -6}),
+    ("cafe", {"blink": -20, "smile": 1.1, "aaa": -18, "eyebrow": -14, "rotate_pitch": -9}),
+    ("lunes", {"blink": -13, "eyebrow": -18, "smile": -0.3, "rotate_pitch": 8, "rotate_roll": 9, "pupil_y": -5}),
+    ("no_convence", {"wink": 10, "woo": 9, "aaa": -12, "eyebrow": 26, "rotate_roll": -10, "rotate_yaw": 10}),
+    ("idea", {"blink": 4, "eyebrow": -28, "smile": 1.0, "aaa": 40, "pupil_y": 10, "rotate_pitch": -9, "rotate_roll": 4}),
+    ("telefono", {"smile": 0.6, "aaa": 20, "eyebrow": 30, "pupil_x": 7, "rotate_yaw": 14, "rotate_roll": 8}),
+    ("chisme", {"rotate_yaw": 16, "pupil_x": -15, "smile": 1.0, "aaa": 14, "eyebrow": 14, "blink": -4}),
+    ("si_claro", {"smile": 1.1, "aaa": -16, "eyebrow": 26, "blink": -6, "rotate_pitch": 6, "rotate_roll": -5}),
+    ("tarde", {"eyebrow": -22, "eee": 14, "aaa": 12, "smile": 0.5, "rotate_pitch": 7, "blink": 4}),
+    ("para_hoy", {"blink": 5, "eyebrow": -30, "aaa": 78, "rotate_pitch": -3}),
+    ("eterna", {"blink": -16, "aaa": 60, "woo": 8, "eyebrow": -18, "rotate_roll": 12}),
+    ("aguanta_risa", {"smile": 1.3, "aaa": -30, "blink": -11, "eyebrow": -20, "rotate_pitch": 6}),
+    ("carcajada", {"smile": 1.3, "aaa": 78, "blink": -17, "eyebrow": -10, "rotate_pitch": -10, "rotate_roll": 7}),
+    ("diez", {"eyebrow": 15, "blink": -20, "aaa": -22, "eee": -12, "rotate_pitch": 7}),
+    ("puchero", {"woo": 12, "eee": -10, "aaa": -18, "eyebrow": -20, "smile": -0.3, "rotate_pitch": 8, "pupil_y": 6}),
+    ("verguenza", {"eee": 10, "smile": 0.6, "aaa": -10, "blink": -10, "eyebrow": -24, "rotate_pitch": 12, "rotate_yaw": -12}),
+    ("microondas", {"eee": 15, "woo": -8, "aaa": 4, "smile": -0.3, "eyebrow": 15, "wink": 9, "rotate_yaw": 14, "rotate_pitch": -6}),
+    ("alivio", {"blink": -16, "woo": 10, "aaa": 16, "eyebrow": -16, "smile": 0.3, "rotate_pitch": -6}),
+    ("a_por_ello", {"eyebrow": 15, "smile": 0.8, "aaa": -16, "eee": 5, "rotate_pitch": 7, "blink": 2}),
+    ("plan", {"smile": 1.1, "aaa": -12, "eee": 8, "eyebrow": 14, "blink": -7, "rotate_pitch": 9, "rotate_yaw": -9}),
+]
 CABEZA = [
     ("frente", {}),
     ("tres_cuartos_izq", {"rotate_yaw": -20}),   # mirando hacia la izquierda de la imagen
@@ -102,6 +129,30 @@ def combinar(actuales, cat, gesto):
             v[clave] = NEUTRO[clave]
     v.update(gesto)
     return v
+
+
+def boca_sobre(gesto, boca):
+    """Los valores para poner una boca partiendo de la imagen de un gesto ya hecho: se descuenta la boca que ese gesto
+    ya tiene (si no, con la boca abierta no se cerraría nunca). La sonrisa, los ojos y las cejas no se tocan."""
+    v = dict(NEUTRO)
+    for clave in ("aaa", "eee", "woo"):
+        v[clave] = float(boca.get(clave, 0)) - float(gesto.get(clave, 0))
+    v["smile"] = float(boca.get("smile", 0))
+    return v
+
+
+GIRO_LADOS = {"izquierda": -20.0, "derecha": 20.0}   # hacia dónde mira en la imagen
+
+
+def tareas_animar(nom, gesto, lados):
+    """[(carpeta, archivo, valores)] para que un gesto pueda hablar y, con «lados», mirar a izquierda y derecha.
+    Se parte siempre de la imagen de ese gesto; a la cabeza se le descuenta lo que ya esté girada."""
+    tareas = [("bocas/" + nom, boca, boca_sobre(gesto, v)) for boca, v in BOCAS]
+    for lado, giro in GIRO_LADOS.items() if lados else ():
+        yaw = max(-20.0, min(20.0, giro - float(gesto.get("rotate_yaw", 0))))
+        tareas.append(("giros/" + lado, nom, dict(NEUTRO, rotate_yaw=yaw)))
+        tareas += [("bocas/%s/%s" % (nom, lado), boca, dict(boca_sobre(gesto, v), rotate_yaw=yaw)) for boca, v in BOCAS]
+    return tareas
 
 
 def valores(gesto):
@@ -255,7 +306,7 @@ def _entradas(v, origen):
 # pasadas encadenadas (cada una parte del resultado anterior): así la boca se abre del todo sin romperse
 # y las cejas se marcan más de lo que permite el nodo.
 POR_PASADA = {"aaa": 40.0, "eee": 6.0, "woo": 6.0, "eyebrow": 10.0}
-LIMITE_NODO = {"eyebrow": (-10.0, 15.0)}
+LIMITE_NODO = {"eyebrow": (-10.0, 15.0), "aaa": (-30.0, 120.0)}
 
 
 def pasadas_de(v):

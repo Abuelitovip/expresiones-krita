@@ -102,6 +102,7 @@ class Trabajo(QThread):
         self.contexto = contexto   # «Base: cara / estilo»: (lienzo alrededor del recorte, x, y del recorte en él, forma)
         self.tareas, self.retoque, self.alto = tareas, retoque, False
         self.base, self.margen = base, margen
+        self.fuentes = {}          # {(categoría, nombre): imagen de la que parte}, si no es la misma para todas
         self.cara_base = cara_base   # «Base: cara / estilo»: la cara base que sustituye a la del recorte
         # Con margen alrededor para que al girar la cabeza no se corte; el margen es lo que hay en el lienzo
         # alrededor del recorte (si se puede leer), no blanco, para que al girar no entren bordes blancos.
@@ -128,9 +129,16 @@ class Trabajo(QThread):
             if self.cara_base is not None:
                 self._aplicar_base(comfy, nombre, rec)
                 return
-            for i, (_cat, _nom, valores) in enumerate(self.tareas):
+            actual = None
+            for i, (cat, nom, valores) in enumerate(self.tareas):
                 if self.alto:
                     return
+                fuente = self.fuentes.get((cat, nom))
+                if fuente is not None and fuente is not actual:
+                    actual, cara = fuente, sobre_blanco(fuente, 0)
+                    m, w, h = margen_de(cara, valores.get("margen", nucleo.MARGEN)), cara.width(), cara.height()
+                    png = png_de(sobre_blanco(cara, m))
+                    nombre = comfy.subir_imagen(png, "expresiones_%s.png" % hashlib.md5(png).hexdigest()[:16])
                 self.progreso.emit(i, len(self.tareas))
                 datos = comfy.ejecutar(nucleo.flujo_expresion(nombre, valores), "3", alto=lambda: self.alto)
                 if datos is None:
@@ -647,6 +655,8 @@ class PanelExpresiones(DockWidget):
         fila.addWidget(self.combo_destino, 1)
         fila.addWidget(self.boton_carpeta)
         caja.addLayout(fila)
+        self.boton_animar = ancho(boton(t("btn_anim"), t("tip_anim"), self.preparar_animar, "boca"))
+        caja.addWidget(self.boton_animar)
         self.boton_juego = ancho(boton(t("btn_set"), t("tip_set"), self.juego_completo, "juego"))
         caja.addWidget(self.boton_juego)
         capa.addWidget(grupo)
@@ -857,11 +867,13 @@ class PanelExpresiones(DockWidget):
         self._rellenar_expresiones()
 
     def base_del_personaje(self):
-        """La cara base más reciente del personaje elegido (QImage), o None si aún no tiene."""
+        """La cara base del personaje elegido (QImage): la última que has usado o, si es de otro, la más reciente.
+        None si aún no tiene."""
         nombre = self.nombre_personaje().lower()
         if not nombre:
             return None
-        for n, ruta in bases_guardadas(self.destino()):
+        ultima = os.path.normcase(leer_ajuste("base_ruta", "") or "")
+        for n, ruta in sorted(bases_guardadas(self.destino()), key=lambda b: os.path.normcase(b[1]) != ultima):
             if n.lower() == nombre:
                 img = QImage(ruta)
                 if not img.isNull():
@@ -927,10 +939,12 @@ class PanelExpresiones(DockWidget):
     def _actualizar_botones(self):
         ocupado = self.trabajo is not None
         hay = self.resultado is not None
-        self.boton_capa.setEnabled(hay and not (ocupado and self.modo == "juego"))
-        self.boton_guardar.setEnabled(hay and not (ocupado and self.modo == "juego"))
+        largo = ocupado and self.modo in ("juego", "animar")
+        self.boton_capa.setEnabled(hay and not largo)
+        self.boton_guardar.setEnabled(hay and not largo)
         self.boton_juego.setEnabled(not ocupado)
-        self.boton_tomar.setEnabled(not (ocupado and self.modo == "juego"))
+        self.boton_animar.setEnabled(not ocupado)
+        self.boton_tomar.setEnabled(not largo)
         self.boton_generar.setVisible(not ocupado)
         self.boton_base.setVisible(not ocupado)
         self.boton_base_face.setEnabled(not ocupado)
@@ -1122,13 +1136,13 @@ class PanelExpresiones(DockWidget):
                 pass
         return ruta
 
-    def _lanzar(self, modo, tareas, cara_base=None, fuente=None, contexto=None):
+    def _lanzar(self, modo, tareas, cara_base=None, fuente=None, contexto=None, fuentes=None):
         self.modo, self.tareas = modo, tareas
         self.ultimo_lanzar = (modo, tareas, cara_base, fuente, contexto)
         fuente = fuente if fuente is not None else self.origen
         margen = margen_de(fuente, self.valores.get("margen", nucleo.MARGEN))
         retoque = None
-        if (self.retocar.isChecked() and modo != "miniaturas") or modo in ("base", "aplicar"):
+        if (self.retocar.isChecked() and modo not in ("miniaturas", "animar")) or modo in ("base", "aplicar"):
             retoque = {"estilo_ia": estilo_base(),
                        "fuerza": float(leer_ajuste("base_fuerza", nucleo.BASE_FUERZA)) if modo == "base" else
                                  float(leer_ajuste("aplicar_fuerza", nucleo.APLICAR_FUERZA)) if modo == "aplicar" else
@@ -1156,6 +1170,7 @@ class PanelExpresiones(DockWidget):
         if lleno is not None and lleno[0] is fuente:
             alrededor = self._lienzo_alrededor(plano, margen)
         self.trabajo = Trabajo(plano, margen, tareas, retoque, cara_base, contexto, alrededor)
+        self.trabajo.fuentes = fuentes or {}
         self.trabajo.aviso.connect(lambda texto: self._avisar(texto, temporal=False))
         self.trabajo.imagen.connect(self._imagen)
         self.trabajo.progreso.connect(self._progreso)
@@ -1172,10 +1187,14 @@ class PanelExpresiones(DockWidget):
             self._avisar(t("st_cancelled"))
 
     def _progreso(self, hechas, total):
-        if self.modo == "juego":
+        if self.modo in ("juego", "animar"):
             self._avisar(t("st_progress", done=hechas + 1, total=total), temporal=False)
 
     def _imagen(self, indice, datos):
+        if self.modo == "animar":   # la vista previa no se toca
+            cat, nom, _v = self.tareas[indice]
+            self._guardar_del_juego(cat, nom, con_alfa_de(datos, self.fuentes_animar[(cat, nom)]))
+            return
         img = con_alfa_de(datos, self.origen)
         if self.modo in ("base", "aplicar"):   # se juntan las variantes; al terminar se elige una
             self.variantes.append(img)
@@ -1188,15 +1207,18 @@ class PanelExpresiones(DockWidget):
         self.vista.poner(self.origen, img)
         if self.modo == "juego":
             cat, nom, _v = self.tareas[indice]
-            carpeta = os.path.join(self.juego_carpeta, cat)
-            try:
-                os.makedirs(carpeta, exist_ok=True)
-                if img.save(os.path.join(carpeta, nom + ".png"), "PNG"):
-                    self.juego_hechas += 1
-            except OSError:
-                pass
+            self._guardar_del_juego(cat, nom, img)
         else:
             self._avisar(t("st_ready"))
+
+    def _guardar_del_juego(self, cat, nom, img):
+        carpeta = os.path.join(self.juego_carpeta, cat)
+        try:
+            os.makedirs(carpeta, exist_ok=True)
+            if img.save(os.path.join(carpeta, nom + ".png"), "PNG"):
+                self.juego_hechas += 1
+        except OSError:
+            pass
 
     def _fallo(self, tipo, detalle):
         self.pendiente = False
@@ -1212,7 +1234,7 @@ class PanelExpresiones(DockWidget):
         trabajo, self.trabajo = self.trabajo, None
         if trabajo is not None:
             trabajo.deleteLater()
-        if self.modo == "juego":
+        if self.modo in ("juego", "animar"):
             total = len(self.tareas)
             if self.juego_hechas:
                 self._avisar(t("st_done_set", count=self.juego_hechas, total=total, folder=self.juego_carpeta),
@@ -1510,6 +1532,34 @@ class PanelExpresiones(DockWidget):
         self.juego_carpeta, self.juego_hechas = carpeta, 0
         self._lanzar("juego", tareas)
 
+    def preparar_animar(self):
+        """Lo que necesita el Animador para que el personaje hable y mire a los lados, de un gesto o de todos.
+        Todo sale de la imagen de ese gesto, así que al hablar no cambia nada más que la boca."""
+        if not self.asegurar_personaje():
+            return
+        self._actualizar_destino()
+        self._fijar_carpeta_expresiones()
+        guardadas = expresiones_guardadas()
+        caras = {}
+        for nom in guardadas:
+            img = QImage(ruta_miniatura(nom)) if CARPETA_EXPRESIONES["ruta"] else QImage()
+            if not img.isNull():
+                caras[nom] = img
+        if not caras:
+            QMessageBox.information(self, t("app_title"), t("msg_anim_none"))
+            return
+        dialogo = DialogoAnimar(self, list(caras), self.gesto[1])
+        if dialogo.exec_() != QDialog.Accepted:
+            return
+        tareas, self.fuentes_animar = [], {}
+        for nom in dialogo.elegidos():
+            for cat, archivo, v in nucleo.tareas_animar(limpiar_nombre(nom), guardadas[nom], dialogo.lados.isChecked()):
+                tareas.append((cat, archivo, v))
+                # los giros de todos los gestos van a la misma carpeta: la imagen de partida depende del archivo
+                self.fuentes_animar[(cat, archivo)] = caras[nom]
+        self.juego_carpeta, self.juego_hechas = self.carpeta_personaje(self.destino()), 0
+        self._lanzar("animar", tareas, fuente=caras[dialogo.elegidos()[0]], fuentes=self.fuentes_animar)
+
     # --- destino: galería activa o carpeta propia
     def _vigilar_galeria(self):
         ruta = nucleo.ruta_galeria_ajustes()
@@ -1598,6 +1648,12 @@ def expresiones_guardadas():
         guardadas = iniciales
         guardar_ajuste("expresiones", guardadas)
         guardar_ajuste("expresiones_iniciadas", True)
+    if not leer_ajuste("coleccion_iniciada", False):   # una sola vez: si luego se borra alguna, no vuelve
+        guardadas = dict(guardadas or {})
+        for nom, v in nucleo.COLECCION:
+            guardadas.setdefault(nombre_gesto("emociones", nom), dict(v))
+        guardar_ajuste("expresiones", guardadas)
+        guardar_ajuste("coleccion_iniciada", True)
     return dict(guardadas or {})
 
 
@@ -2026,6 +2082,45 @@ def estado_instalacion():
     return filas
 
 
+class DialogoAnimar(QDialog):
+    """Qué gestos se preparan para el Animador, y si también mirando a los lados."""
+    SEGUNDOS = 2.0   # por imagen, más o menos
+
+    def __init__(self, padre, nombres, elegido):
+        super().__init__(padre)
+        self.setWindowTitle(t("btn_anim"))
+        self.nombres = nombres
+        capa = QVBoxLayout(self)
+        nota = QLabel(t("anim_ask"))
+        nota.setWordWrap(True)
+        capa.addWidget(nota)
+        self.gesto = QComboBox()
+        self.gesto.addItem(t("anim_all", count=len(nombres)))
+        self.gesto.addItems(nombres)
+        self.gesto.setCurrentIndex(nombres.index(elegido) + 1 if elegido in nombres else 0)
+        capa.addWidget(self.gesto)
+        self.lados = QCheckBox(t("anim_sides"))
+        self.lados.setChecked(True)
+        capa.addWidget(self.lados)
+        self.cuenta = QLabel()
+        capa.addWidget(self.cuenta)
+        botones = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        botones.accepted.connect(self.accept)
+        botones.rejected.connect(self.reject)
+        capa.addWidget(botones)
+        self.gesto.currentIndexChanged.connect(self._contar)
+        self.lados.toggled.connect(self._contar)
+        self._contar()
+
+    def elegidos(self):
+        i = self.gesto.currentIndex()
+        return self.nombres if i == 0 else [self.nombres[i - 1]]
+
+    def _contar(self, _v=None):
+        n = len(self.elegidos()) * len(nucleo.tareas_animar("", {}, self.lados.isChecked()))
+        self.cuenta.setText(t("anim_count", count=n, minutes=max(1, int(round(n * self.SEGUNDOS / 60)))))
+
+
 class DialogoAyuda(QDialog):
     def __init__(self, padre=None):
         super().__init__(padre)
@@ -2117,7 +2212,8 @@ class DialogoAyuda(QDialog):
                                     ("directo", "hb_live"), ("generar", "hb_generate"), ("retoque", "hb_retouch"), ("retoque", "hb_base"),
                                     ("base_face", "hb_apply_face"), ("base_ref", "hb_apply_ref"),
                                     ("detener", "hb_stop"), ("ojos", "hb_preview"), ("capa", "hb_apply"),
-                                    ("guardar", "hb_save"), ("galeria", "hb_char"), ("galeria", "hb_dest"), ("juego", "hb_set")):
+                                    ("guardar", "hb_save"), ("galeria", "hb_char"), ("galeria", "hb_dest"), ("boca", "hb_anim"),
+                                    ("juego", "hb_set")):
             capa.addLayout(self._fila(nombre_icono, t(clave)))
         capa.addStretch(1)
         pestanas.addTab(pagina, icono("controles"), t("buttons_tab"))
