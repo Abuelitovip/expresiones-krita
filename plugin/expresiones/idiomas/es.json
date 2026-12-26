@@ -293,11 +293,11 @@
   "gn_emociones_a_por_ello": "A por ello",
   "gn_emociones_plan": "Tengo un plan",
   "btn_anim": "Preparar para animar…",
-  "tip_anim": "Genera las bocas de cada letra y el gesto mirando a los lados, para que el personaje hable y se gire en el Animador",
-  "anim_ask": "Genera las bocas de cada letra a partir de la imagen de cada gesto, para que el personaje pueda hablar en el Animador.",
+  "tip_anim": "Genera las bocas de cada letra y el gesto mirando a los lados, para que el personaje hable y se gire en Kriton",
+  "anim_ask": "Genera las bocas de cada letra a partir de la imagen de cada gesto, para que el personaje pueda hablar en Kriton.",
   "anim_all": "Todos los gestos ({count})",
   "anim_sides": "También mirando a la izquierda y a la derecha",
   "anim_count": "{count} imágenes, unos {minutes} min",
   "msg_anim_none": "Este personaje aún no tiene gestos con imagen.\n\nAbre la pestaña Expresiones para que se generen y vuelve a pulsar aquí.",
-  "hb_anim": "<b>Preparar para animar…</b>: las bocas de cada letra (A, E, O, M…) y el gesto girado a los lados, de un gesto o de todos. El Animador los usa cuando el personaje habla o mira a un lado."
+  "hb_anim": "<b>Preparar para animar…</b>: las bocas de cada letra (A, E, O, M…) y el gesto girado a los lados, de un gesto o de todos. Kriton los usa cuando el personaje habla o mira a un lado."
 }

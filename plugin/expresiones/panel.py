@@ -656,6 +656,7 @@ class PanelExpresiones(DockWidget):
         fila.addWidget(self.boton_carpeta)
         caja.addLayout(fila)
         self.boton_animar = ancho(boton(t("btn_anim"), t("tip_anim"), self.preparar_animar, "boca"))
+        self.boton_animar.setVisible(nucleo.kriton_instalado())
         caja.addWidget(self.boton_animar)
         self.boton_juego = ancho(boton(t("btn_set"), t("tip_set"), self.juego_completo, "juego"))
         caja.addWidget(self.boton_juego)
@@ -1533,7 +1534,7 @@ class PanelExpresiones(DockWidget):
         self._lanzar("juego", tareas)
 
     def preparar_animar(self):
-        """Lo que necesita el Animador para que el personaje hable y mire a los lados, de un gesto o de todos.
+        """Lo que necesita Kriton para que el personaje hable y mire a los lados, de un gesto o de todos.
         Todo sale de la imagen de ese gesto, así que al hablar no cambia nada más que la boca."""
         if not self.asegurar_personaje():
             return
@@ -2083,7 +2084,7 @@ def estado_instalacion():
 
 
 class DialogoAnimar(QDialog):
-    """Qué gestos se preparan para el Animador, y si también mirando a los lados."""
+    """Qué gestos se preparan para Kriton, y si también mirando a los lados."""
     SEGUNDOS = 2.0   # por imagen, más o menos
 
     def __init__(self, padre, nombres, elegido):
@@ -2214,7 +2215,8 @@ class DialogoAyuda(QDialog):
                                     ("detener", "hb_stop"), ("ojos", "hb_preview"), ("capa", "hb_apply"),
                                     ("guardar", "hb_save"), ("galeria", "hb_char"), ("galeria", "hb_dest"), ("boca", "hb_anim"),
                                     ("juego", "hb_set")):
-            capa.addLayout(self._fila(nombre_icono, t(clave)))
+            if clave != "hb_anim" or nucleo.kriton_instalado():
+                capa.addLayout(self._fila(nombre_icono, t(clave)))
         capa.addStretch(1)
         pestanas.addTab(pagina, icono("controles"), t("buttons_tab"))
 

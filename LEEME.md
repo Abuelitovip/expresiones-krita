@@ -20,7 +20,6 @@ Un plugin no oficial para Krita que añade el panel **🙂 Expresiones**: cambia
 - 🔁 **Base: cara** y **Base: estilo**: eliges una cara de «Personajes» (de cualquier personaje) u otra imagen y la IA refina la cara seleccionada para que tenga esa cara, sin pegar nada, así que funciona también con caras giradas. *Base: cara* coge solo los rasgos (como la capa Face de Krita AI); *Base: estilo* coge también su estilo (como la capa Reference). Ves cada variante en el lienzo antes de aplicarla y puedes recalcularlas.
 - 🧩 **Aplicar como capa**: añade el resultado en el mismo sitio de donde salió la cara.
 - 💾 **Guardar…** con nombre y categoría, en la **galería activa** de [Galería de referencias](https://github.com/Abuelitovip/krita-reference-gallery) o en una **carpeta propia** si no la tienes.
-- 👄 **Preparar para animar**: las bocas de cada letra para cualquier gesto del personaje, sacadas de su propia imagen para que solo cambie la boca, y el mismo gesto mirando a izquierda y derecha.
 - 🏢 **Colección de oficina**: 24 expresiones con intención («Lunes a las 8», «Aguantando la risa», «No me convence»…) que valen para cualquier personaje.
 - 🗂️ **Generar todos los gestos**: una imagen por gesto de la misma cara (bocas, ojos, cejas, tus expresiones, cabeza), cada una en su categoría. Es el material para animar personajes y sincronizar la boca con el audio.
 - ❓ **Ayuda y estado**: comprueba servidor, nodo y galería. Español e inglés; se pueden añadir idiomas sin tocar el código.

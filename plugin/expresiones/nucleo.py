@@ -643,6 +643,11 @@ def galeria_instalada():
                                        "galeria_referencias", "galeria.py"))
 
 
+def kriton_instalado():
+    """Kriton Video Editor usa las bocas y los giros de «Preparar para animar…»: sin él, ese botón no sale."""
+    return os.path.isfile(os.path.join(_carpeta_krita(), "pykrita", "animador", "__init__.py"))
+
+
 def galeria_activa():
     """(nombre, carpeta) de la galería activa del plugin Galería de referencias, sin importarlo:
     se lee su archivo de ajustes. ("", "") si no está o no tiene galería."""

@@ -293,11 +293,11 @@
   "gn_emociones_a_por_ello": "Let's do this",
   "gn_emociones_plan": "I have a plan",
   "btn_anim": "Prepare for animation…",
-  "tip_anim": "Generates the mouth for each letter and the expression looking sideways, so the character can talk and turn in the Animator",
-  "anim_ask": "Generates the mouth for each letter from the image of each expression, so the character can talk in the Animator.",
+  "tip_anim": "Generates the mouth for each letter and the expression looking sideways, so the character can talk and turn in Kriton",
+  "anim_ask": "Generates the mouth for each letter from the image of each expression, so the character can talk in Kriton.",
   "anim_all": "All expressions ({count})",
   "anim_sides": "Also looking left and right",
   "anim_count": "{count} images, about {minutes} min",
   "msg_anim_none": "This character has no expressions with an image yet.\n\nOpen the Expressions tab to generate them, then click here again.",
-  "hb_anim": "<b>Prepare for animation…</b>: the mouth for each letter (A, E, O, M…) and the expression turned to each side, for one expression or all of them. The Animator uses them when the character talks or looks sideways."
+  "hb_anim": "<b>Prepare for animation…</b>: the mouth for each letter (A, E, O, M…) and the expression turned to each side, for one expression or all of them. Kriton uses them when the character talks or looks sideways."
 }
